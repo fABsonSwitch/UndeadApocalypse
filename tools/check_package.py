@@ -21,6 +21,7 @@ with ZipFile(args.file) as z:
     assert manifest['platform']=='client' and manifest['type']=='native'
     dll=z.read(manifest['entry'])
     assert dll[:2]==b'MZ' and b'll_mod_load\0' in dll
+    assert b'?resolveSymbol@memory@ll@@YAPEAXPEBD@Z\0' in dll, 'Missing LeviLamina runtime symbol resolver'
     assert dll==Path('bin/UndeadApocalypse/UndeadApocalypse.dll').read_bytes()
     opts=[v for group in read('modmenu.json')['config']['files'][0]['sections'] for v in group['options']]
     cfg=read('default-config.json')
