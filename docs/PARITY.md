@@ -1,0 +1,60 @@
+# Undead Apocalypse parity and compatibility
+
+## Evidence and scope
+
+Development build 0.1.0 for the Windows x64 integrated server. **No in-game, shader, replay or multiplayer result is verified.** “Native” below means compiled and linked. “Test” means an offline C++ test. “Staged” means files generated and examined locally. Nothing in this table is a 1.0.0 sign-off.
+
+The project started at [16c5f13](https://github.com/fABsonSwitch/UndeadApocalypse/commit/16c5f1381846d51dbbea27a0e3fe97270c3679b2). The original [Windows portable test run](https://github.com/fABsonSwitch/UndeadApocalypse/actions/runs/50557446798) succeeded. The native workflow is new and has only been exercised locally via its build tools.
+
+[Java field inventory](JAVA_FIELDS.md) lists 196 declared configuration and support fields across 19 classes. It is generated from the supplied class files. Unmapped fields remain open. This audit does not establish exhaustive bytecode parity.
+
+| Reference | Evidence | Correspondence and gaps |
+|---|---|---|
+| [Undead Nights 26.4 Fabric](https://github.com/MC-Mods-Pete/UndeadNights/tree/2bbf639268daeb36fb8ba1507a02e5826f831adc) | Supplied 3.0.0 jar, source at 2bbf639, MainConfig, DifficultySettings*, HordeSpawner, SpawnProcess, CaveSpawnSearchTask, goals, renderers, mixins | Matching version string. Implementations written independently. |
+| [Zombie Awareness](https://github.com/Corosauce/ZombieAwareness/tree/8e08a2fba3b08f6771c8613596f9f1f17d720fe8) | Supplied 1.21.0-1.13.2 NeoForge jar, ZAUtil, EntityScent, sound profiles, targeting and path mixins | Source branch declares 1.13.3. The jar controls the field inventory. |
+| [CoroUtil](https://github.com/Corosauce/CoroUtil/tree/4aecb95fa6321fe3182f22440978327c9e138516) | Supplied Forge 1.20.1-1.3.7 is the wrong Minecraft/loader pair. Inspected 1.21.0 branch declaring 1.3.8 | No JVM dependency. Exact reference runtime pairing untested. |
+| [LeviLamina](https://github.com/LiteLDev/LeviLamina/tree/v26.60.14) | Source archive, pinned client SDK, installed 26.60.14 DLL, Bedrock 1.26.60.5 executable and v26.60.5-client.22 symbol package | Native load/enable/disable, event bus, logging, GameDirectors commands, integrated-server adapter. No claim for Current Version 1.26.71.1, 26.70 or dedicated server. |
+| [TaCZ Bedrock](https://github.com/MRUIAW/TACZ-Bedrock/tree/v1.2.0-beta.3) | Supplied and installed 1.2.0-beta.3. Checked SDK, Events.cpp, server/Shooter.cpp, GunOperator.cpp, AttachmentCacheProperty, exported getter | Exact version guard, optional dependency, delay import. Other Reforged builds need ABI review. |
+| [ModMenuBE](https://github.com/AFAlimru/ModMenuBE/tree/v0.3.0) | Supplied 0.3.0 schema and Adapter.cpp, installed 0.3.0 | Generated modmenu.json and 82 settings. Rendering, save UI, localized labels and runtime refresh still require testing. |
+
+## Mechanics
+
+| System | Implemented | Still open |
+|---|---|---|
+| Calendar and history | Native + tests. Overworld day 0 origin. Day 10 then every 10 days. Optional deterministic noon roll on non-scheduled days. Per-world high-water mark. | Compare clock with Day Counter, frozen daylight cycle and long worlds. No multi-dimension calendars or countdown audio. |
+| Progression and waves | Native + tests. Three 50-zombie waves, 600 world ticks between completed waves, 10% linear growth per scheduled interval, up to 500 per wave. Text warning. | Probabilistic difficulty transitions, per-player stat scaling, previous-wave-clear policy, randomized wave count, all-day events, boss tables, lure and strong-lure effects, potions, stats and original command suite. |
+| Spawn search | Native. Rotating eligible players, bounded attempts, vertical ±8 search, loaded region, solid floor, two air blocks, actor overlap and player separation. Active and owner caps. | No full terrain safety classification, cave reachability, visibility preference, roof/tree, hazard, respawn point or protected-area filters. No doMobSpawning integration. |
+| Persistence | Native + tests. Actor unique IDs and owner IDs, variant, day, speed, wave and breach state. Stops on rewind, skips missed windows. | IDs absent for over 1,200 simulation ticks age out. A returning entity may then escape the cap. Checkpoint and game save are separate transactions. Unexpected termination can lose up to one save interval. |
+| Variants | Native + selection tests. Vanilla zombie for horde, elite and demolition, per-profile health, damage, movement, weight and arrival day. Random speed spread. External identifier field in registry. | No TNT projectile, custom model, independent tracking ranges, boss equipment, third-party entity discovery or mutant behavior. Natural variants are vanilla. |
+| Physical behaviors | Native. Ground jump at solid step, underwater movement modifier, daytime extinguishing under open sky. | No zombie stacking, advanced climbing or dedicated swimming pathfinder. Daytime extinguishing can also stop unrelated fire. |
+| Breaching | Native, off by default. During active hordes only, fixed list of six wooden door types and ordinary glass/panes, sustained approach, mobGriefing check, world breach counter, half wait for demolition. | No per-block progress visuals, arbitrary allow/deny list, SecurityCraft or claim API. Keep off in protected builds. |
+| Scent and hearing | Native + signal tests. Injury-scaled independent trails, footsteps, sprint, jump, mining completion, door interactions, melee, explosion damage location. Bounded 512 entries, 32 per cell. | No surface blood decals, hit-by-hit mining, landing, piston, note block, all environmental sound profiles, occlusion or exact explosion origin/fuse detection. |
+| Vision, alerts and light | Native. Nearest visible survival target, coordinate memory, navigation component, group signal at last sighting, temporary cues on placing torches, lanterns and glowstone. | No static-light survey, noisy reinforcement sounds, wandering migrations, sophisticated search patterns, configurable mob/player lists, omniscience or cave-extra-spawn pools. Natural zombies are tracked on observed spawns only. |
+| TACZ | Native + radius tests. Successful server GunFirePostEvent, GunReloadEvent, GunMeleeEvent and AmmoHitBlockEvent. Cached silence distance and boolean, quieter multiplier, per-tick bounds and short aggregation. | If cache absent uses configured fallback with unknown suppression. Reload/melee events may be cancelled later. Impact source is the projectile. No separate grenade callback. No fired-round, burst, remote shooter or cancellation tests in game. |
+| TACZ packs and loot | Elite X and Halo sample archives contained 39 and 14 gun data JSON files. No gun-name whitelist. No ammo, loot, inventory or recoil writes. | Verify runtime pack cache and TACZ Loot Integration 1.0.0-rc.3. Installed loot README describes an older RC. TACZ native gun anger is enabled locally and may independently acquire targets. |
+| Sleep and HUD | Native bed interaction cancellation during an active horde, text warnings and no permanent HUD. | Test bypass cases and CinematicSleep 1.0.4 camera handling. MinecraftDayCounter 1.0.8 installed. |
+| Multiplayer | ServerLevelTickEvent, server-side filter, no client-predicted shots, shared world file, synced integer data only where defined. | Test join, save, disconnect, host dimension changes and chunk reload. Require matching packages for tests. No world transfer or unmodded client claim. |
+| Administration | Compiled registration for three host controls. Config validation, hot file polling and diagnostics. | Runtime registration, authorization, unload/reload, reset and additional appearance / sensor diagnostics. |
+
+## Assets and animation
+
+The supplied TZP 2.7 ZIP has 3,588 PNGs including masks, the icon and non-zombie resources. The personal importer reads 1,785 base images and 1,764 matched masks across zombies, husks and drowned. It recognizes ten hyphen masks and one double suffix. It leaves two drowned outer layers, an unnamed mask and an ambiguous duplicate outside the selection table. Only standard zombie textures are used in the personal visual adapter.
+
+| Area | Evidence | Limits |
+|---|---|---|
+| Appearance | 1,633 standard slots. Original indices 1–1631, OptiFine unnumbered 1632, base unnumbered 1633. Stable unique-ID selection with frozen v1 catalog, actor tags and guarded SkinId publication. | If no compatible integer data slot exists the adapter does not allocate one. Slot 0 uses one default. No confirmed replay or chunk persistence, live cache, later catalog migration or skin snapshots. |
+| UV and limbs | 1,629 standard 64×64 pairs and four 128×128 pairs, unchanged pixels. Original geometry uses 64-unit UVs and mirrored shared arms and legs. Eight standard skins have zero coverage in the shared right-arm box. | No independent left-arm pixels on the standard skins. Do not infer a missing left arm from that unused area. No mesh validation, independently reconstructed missing limbs, attached-item or floating-armor suppression. |
+| Emission | Second render pass uses the original mask and the installed entity_emissive_layer_alpha_test material. Splitting by face midpoint gives 1,413 two-sided masks, 203 one-sided and 17 empty. No generated eye pixels or dynamic lights. | A side count is a coverage statistic. Actual emissivity, colors under darkness, depth, Arke 0.1.9, Vibrant Visuals and bloom need image comparisons. No white override or intensity control. |
+| Audio | All 350 source OGG paths indexed, identical content deduplicated. Vanilla mob.zombie.say/hurt/death keys mapped to 195/98/10 available references. Master and category volume. | Missing moreZsounds/say 130, 131, 138, 143, 144 and 145. Other categories staged only. Engine chooses variation and cadence. No repeat filter or separate frequency knob. |
+| Automatic | No client zombie definition override. Active pack keeps ownership. Actions & Stuff archive inventory only. No protected animation files copied. | No automatic Tissou texture injection. Actions & Stuff, Prizma Visuals and Smooth Moves are unverified. |
+| Bundled | Original skeleton and nine motion layers for idle, walk, run, attack, water, climb, breach, hurt and death. | Must verify pose, animation inputs, transitions, motion events, armor, resource priority and baby scaling. Vertical speed approximates climbing and may also trigger on jumps. |
+| Vanilla | Experimental binding to built-in humanoid and zombie animation names from [Mojang's sample](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/entity/zombie.entity.json). | No guarantee other resource packs preserve the names or stock behavior. Both override modes require testing engine limits on large texture arrays and [skin ID](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions) availability. |
+| Other mods | Playback 0.4.4-mc26.60 and Arke present. Overworld Mob Disabler left unchanged by request. | Leave vanilla zombies enabled. Playback metadata/audio and P2P visuals untested. Mutants and Zombies deferred, no dependency. |
+
+## Offline performance
+
+One Windows Release run of director_tests on this workspace. Average microseconds per full pass over synthetic positions, 1,000 passes, 256 submitted signals before cell eviction. These numbers measure only spatial queries. No Bedrock tick, spawn, collision, path, memory, OBS, city or GPU measurements have been taken.
+
+| Agents | 25 | 50 | 100 | 150 | 200 |
+|---|---:|---:|---:|---:|---:|
+| Microseconds | 13.92 | 27.98 | 55.95 | 89.26 | 117.15 |

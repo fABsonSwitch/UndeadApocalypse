@@ -1,0 +1,68 @@
+"""Read-only checks for a built ZIP. Pass --source for byte-level private-pack validation."""
+import argparse
+import json
+import re
+from pathlib import Path
+from zipfile import ZipFile
+
+p=argparse.ArgumentParser()
+p.add_argument('file',type=Path)
+p.add_argument('--source',type=Path)
+args=p.parse_args()
+with ZipFile(args.file) as z:
+    names=set(z.namelist())
+    assert len(names)==len(z.namelist()) and z.testzip() is None
+    def read(path):
+        return json.loads(z.read(path))
+    for path in names:
+        if path.endswith(('.json','.template')):
+            read(path)
+    manifest=read('manifest.json')
+    assert manifest['platform']=='client' and manifest['type']=='native'
+    dll=z.read(manifest['entry'])
+    assert dll[:2]==b'MZ' and b'll_mod_load\0' in dll
+    assert dll==Path('bin/UndeadApocalypse/UndeadApocalypse.dll').read_bytes()
+    opts=[v for group in read('modmenu.json')['config']['files'][0]['sections'] for v in group['options']]
+    cfg=read('default-config.json')
+    assert len(opts)==len(cfg) and cfg['animationMode']==0
+    for opt in opts:
+        val=cfg[opt['key']]
+        if 'min' in opt:
+            assert opt['min']<=val<=opt['max']
+    assert not any(n.endswith('zombie.entity.json') for n in names)
+    if not args.source:
+        assert not any(n.startswith(('resource_packs/','library/')) for n in names)
+    else:
+        rp='resource_packs/ua_visuals/'
+        rc=read(rp+'render_controllers/ua.render_controllers.json')['render_controllers']
+        anim=read(rp+'animations/ua.animation.json')['animations']
+        assert len(anim)==9
+        desc=read('library/bundled.template')['minecraft:client_entity']['description']
+        assert set(desc['animations'].values())==set(anim)
+        assert set(desc['render_controllers'])==set(rc)
+        for value in rc.values():
+            for table in value['arrays']['textures'].values():
+                assert len(table)==1634
+                for key in table:
+                    assert rp+desc['textures'][key.split('.')[1]]+'.png' in names
+        audio='resource_packs/ua_audio/'
+        defs=read(audio+'sounds/sound_definitions.json')['sound_definitions']
+        for event in defs.values():
+            for sound in event['sounds']:
+                assert audio+sound['name']+'.ogg' in names
+        with ZipFile(args.source) as source:
+            files=set(source.namelist())
+            count=0
+            for path in files:
+                m=re.search('/zombie/zombie([0-9]*)[.]png$',path)
+                if not m:
+                    continue
+                slot=int(m[1]) if m[1] else 1632 if '/optifine/' in path else 1633
+                mask=next(path[:-4]+tail for tail in ('_e.png','-e.png','_e_e.png') if path[:-4]+tail in files)
+                for kind,src in [('base',path),('glow',mask)]:
+                    assert z.read(rp+'textures/ua/'+kind+str(slot)+'.png')==source.read(src)
+                count+=1
+            assert count==1633
+            expected={source.read(f) for f in files if f.endswith('.ogg')}
+            assert expected=={z.read(f) for f in names if f.endswith('.ogg')}
+    print('Verified',len(names),'files,',len(opts),'options, and exact DLL match')

@@ -1,0 +1,32 @@
+name: Native client
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: v3.1.3
+      - uses: ZhongRuoyu/setup-llvm@v0
+        with:
+          llvm-version: 22
+      - name: Build client with pinned TaCZ SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/MRUIAW/TACZ-Bedrock/archive/refs/tags/v1.2.0-beta.3.zip -OutFile tacz-sdk.zip
+          ./tools/build.ps1 -TaczSource tacz-sdk.zip
+      - name: Verify checkpoint serialization against SDK JSON dependency
+        shell: pwsh
+        run: |
+          $header = Get-ChildItem "$env:LOCALAPPDATA/.xmake/packages/n/nlohmann_json" -Filter json.hpp -Recurse | Where-Object FullName -match 'include[\\/]nlohmann[\\/]json.hpp$' | Select-Object -First 1
+          if (!$header) { throw 'Missing JSON SDK' }
+          cmake -S . -B build-tests "-DUA_JSON_INCLUDE=$($header.Directory.Parent.FullName)"
+          cmake --build build-tests --config Release
+          ctest --test-dir build-tests -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UndeadApocalypse-dev
+          path: dist/*.zip
