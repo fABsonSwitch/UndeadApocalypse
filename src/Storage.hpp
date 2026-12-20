@@ -1,0 +1,125 @@
+#pragma once
+#include "Director.hpp"
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <nlohmann/json.hpp>
+namespace undead
+{
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+
+inline Json readFile(const fs::path &path)
+{
+    std::ifstream file(path);
+    if (!file)
+        throw std::runtime_error("Cannot read " + path.string());
+    return Json::parse(file);
+}
+inline void writeFile(fs::path path, const Json &value)
+{
+    fs::create_directories(path.parent_path());
+    auto tmp = path;
+    tmp += ".tmp";
+    std::ofstream out;
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out.open(tmp, std::ios::trunc);
+    out << value.dump(2) << '\n';
+    out.close();
+    fs::rename(tmp, path);
+}
+inline Config parseConfig(const Json &j)
+{
+    if (!j.is_object())
+        throw std::invalid_argument("Expected configuration object");
+    Config c;
+#define FLAG(group, name, value)                                                                                       \
+    if (j.contains(#name))                                                                                             \
+        j.at(#name).get_to(c.name);
+#define NUMBER(group, name, value, low, high)                                                                          \
+    if (j.contains(#name))                                                                                             \
+    {                                                                                                                  \
+        auto &a = j.at(#name);                                                                                         \
+        if (!a.is_number_integer() || a < low || a > high)                                                             \
+            throw std::invalid_argument(#name);                                                                        \
+        a.get_to(c.name);                                                                                              \
+    }
+#include "Settings.def"
+#undef FLAG
+#undef NUMBER
+    if (c.minSpawn > c.maxSpawn)
+        throw std::invalid_argument("minSpawn exceeds maxSpawn");
+    c.animation = static_cast<AnimationMode>(c.animationMode);
+    c.emissive = c.emissiveEyes;
+    return c;
+}
+inline Json defaults()
+{
+    Json j;
+#define FLAG(group, name, value) j[#name] = value;
+#define NUMBER(group, name, value, low, high) j[#name] = value;
+#include "Settings.def"
+#undef FLAG
+#undef NUMBER
+    return j;
+}
+
+struct Member
+{
+    int64_t owner;
+    float speed;
+    uint64_t day;
+    std::string variant;
+    NLOHMANN_DEFINE_TYPE_INTRUSIVE(Member, owner, speed, day, variant)
+};
+struct World
+{
+    Director director;
+    uint32_t breaches = 0;
+    std::map<int64_t, Member> members;
+    Json encode(std::string const &id) const
+    {
+        auto &d = director;
+        Json j = {{"schema", 1},          {"world", id},
+                  {"breaches", breaches}, {"active", d.active},
+                  {"start", d.start},     {"end", d.end},
+                  {"next", d.next},       {"latest", d.latest},
+                  {"wave", d.wave},       {"remaining", d.remaining},
+                  {"size", d.size},       {"members", members}};
+        if (d.history.lastStartedDay)
+            j["last"] = *d.history.lastStartedDay;
+        return j;
+    }
+    static World decode(std::string const &id, const Json &j)
+    {
+        if (j.at("schema") != 1 || j.at("world") != id)
+            throw std::invalid_argument("World file mismatch");
+        World w;
+        auto &d = w.director;
+        w.breaches = j.value("breaches", 0u);
+        if (j.contains("last"))
+            d.history.lastStartedDay = j.at("last").get<uint64_t>();
+        j.at("active").get_to(d.active);
+        j.at("start").get_to(d.start);
+        j.at("end").get_to(d.end);
+        j.at("next").get_to(d.next);
+        j.at("latest").get_to(d.latest);
+        j.at("wave").get_to(d.wave);
+        j.at("remaining").get_to(d.remaining);
+        j.at("size").get_to(d.size);
+        j.at("members").get_to(w.members);
+        if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > 500 ||
+            (d.active &&
+             (!d.history.lastStartedDay || *d.history.lastStartedDay != d.start / 24000 || d.end <= d.start)))
+            throw std::invalid_argument("Damaged wave checkpoint");
+        return w;
+    }
+};
+inline uint64_t worldKey(std::string const &id)
+{
+    uint64_t key = 14695981039346656037ull;
+    for (unsigned char b : id)
+        key = (key ^ b) * 1099511628211ull;
+    return key;
+}
+} // namespace undead

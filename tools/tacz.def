@@ -1,0 +1,3 @@
+LIBRARY tacz.dll
+EXPORTS
+?getCacheProperty@IGunOperator@entity@api@tacz@@QEBA?AV?$optional@VAttachmentCacheProperty@modifier@api@tacz@@@std@@XZ

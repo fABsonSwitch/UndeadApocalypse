@@ -1,0 +1,54 @@
+#pragma once
+#include "Storage.hpp"
+
+namespace undead
+{
+// The private pack contains inactive source templates. Only the two generated
+// files below are ever changed, and only inside this mod's own pack folders.
+inline bool prepareResources(fs::path root, Config const &cfg)
+{
+    auto library = root / "library";
+    if (!fs::is_regular_file(library / "audio.template"))
+        return false;
+    auto folder = root / "resource_packs";
+    auto entity = folder / "ua_visuals" / "entity" / "zombie.entity.json";
+    auto audio = folder / "ua_audio" / "sounds" / "sound_definitions.json";
+    auto park = [](fs::path const &path) {
+        if (fs::exists(path))
+        {
+            auto disabled = path;
+            disabled += ".off";
+            fs::rename(path, disabled);
+        }
+    };
+    if (cfg.enabled && cfg.animation != AnimationMode::Automatic)
+    {
+        auto client =
+            readFile(library / (cfg.animation == AnimationMode::Bundled ? "bundled.template" : "vanilla.template"));
+        auto &spec = client.at("minecraft:client_entity").at("description");
+        if (spec.at("identifier") != "minecraft:zombie")
+            throw std::runtime_error("Unexpected entity template");
+        if (!cfg.emissive)
+            spec["render_controllers"] = Json::array({"controller.render.ua.base"});
+        writeFile(entity, client);
+    }
+    else
+        park(entity);
+    if (cfg.enabled && cfg.tissouAudio)
+    {
+        auto sound = readFile(library / "audio.template");
+        auto &defs = sound.at("sound_definitions");
+        auto volume = [&](const char *event, uint32_t percent) {
+            for (auto &row : defs.at(event).at("sounds"))
+                row["volume"] = cfg.volumePercent * percent / 10000.f;
+        };
+        volume("mob.zombie.say", cfg.ambientPercent);
+        volume("mob.zombie.hurt", cfg.hurtPercent);
+        volume("mob.zombie.death", cfg.deathPercent);
+        writeFile(audio, sound);
+    }
+    else
+        park(audio);
+    return true;
+}
+} // namespace undead
