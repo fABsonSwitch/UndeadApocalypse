@@ -22,12 +22,14 @@ Use a disposable Overworld with commands enabled, Normal difficulty, open terrai
 
 ## Horde delivery and movement
 
+- [ ] On Day 10 before dusk, run `/undead night` then `/undead stop` and `/undead clear`. Check `/undead next` still reports Day 10. A manual night started inside the due night window counts for that night.
+- [ ] Shortly before dusk on an ordinary day, run `/undead horde` and check the event can cross dusk. Stop and check for an immediate random relaunch. The scheduled Day 10 night takes priority over manual delivery.
 - [ ] Run `/undead horde`. Expect one red announcement and one scream on first successful delivery. Use `/undead status` to compare attempts, successful spawns and managed members. Check floors, player separation, leaves, water and roof edges. The single wave returns to idle on delivery.
 - [ ] Run `/undead clear`. Only loaded managed zombies should disappear. Run `/undead night` or `/undead start` and check the three stock waves, separated by 600 ticks after delivery. Use `/undead test sleep` while active and `/undead test persistence` before quitting mid-wave. Rejoin. Check live counts and no duplicate initial scream.
 - [ ] During a second night run `/undead stop` then `/undead clear`. Expect no further waves and no loss of unrelated mobs. The aliases `/randomhorde` and `/undeadnight` should use the same launch rules.
 - [ ] In a separate fresh test save run `/time set 0`, then `/time add 253000`. With default rules, verify Day 10, one scheduled event and `/undead next` reporting Day 20. Sleep past a later window or change time backwards. Look for duplicates.
 - [ ] Stand on two- and three-block walls, then 3-, 5- and 10-block pillars. Run `/undead test stacking` or `/undead test climbing`. Check gathering, contact-assisted ascent, headroom, no launches, no climbing on flat ground and no sustained lift without support. Move across the platform and compare a narrow entrance. Check `/undead performance status` for supported climbs.
-- [ ] Run `/undead speed inspect` near a horde member. Check the applied multiplier across reloads. With dynamic scaling enabled and a positive configured gain, compare newly spawned mobs after an interval at tick 11500. Existing mobs should retain the original bonus. Restore settings afterwards.
+- [ ] Run `/undead test speed`, then `/undead speed inspect` near a test member. The result should include a numeric horde multiplier. Check the applied multiplier across reloads. With dynamic scaling enabled and a positive configured gain, compare newly spawned mobs after an interval at tick 11500. Existing mobs should retain the original bonus. Restore settings afterwards.
 - [ ] Run `/undead performance cleanup` between controlled scenarios. It removes loaded tagged test actors and cancels pending test spawns.
 
 ## Destructive checks only in a disposable save

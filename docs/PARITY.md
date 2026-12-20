@@ -9,6 +9,12 @@ The baseline is the [Dev.8 source](https://github.com/fABsonSwitch/UndeadApocaly
 - Kept Day 10, ten-day intervals, the configured wave count, independent day/night random windows and explicit wool stealth from the project request. These are project choices. The stock Java difficulty table differs. Permanent dynamic speed scaling retains its Java default off and zero gain. When enabled with positive gain it applies to newly spawned members, without retroactive reapplication or extra rewards on time rewind.
 - Dev.8 already had the alternating contact check, horde announcement and scream. The later change gating obstacle jumps behind breach options was reversed. Target acquisition again checks visibility for horde owners. Dev.13 switched the injury effect between multiple sizes and opacity levels. The current mark has a fixed footprint with a smaller version on narrow surfaces.
 
+## Follow-up audit of Dev.14
+
+The previous command handler recorded a manual night as the day's scheduled night even before dusk. It also clipped a manual horde to the next time boundary. Command launches now track their own lifetime, reserve their random window, and defer to due scheduled nights. Checkpoints retain the command flag, managed test IDs and time-limited last known targets. Legacy files default to no restored target.
+
+The previous vertical spawn scan missed ground below a 10-block pillar. The host now probes up to 24 blocks below and eight above the player within the configured spawn distances. Navigation can approach an elevated obstruction at ground level. Tests exercise synthetic ground and blocked columns, with no guarantee of actual collision or ascent in Minecraft. The speed scenario uses managed horde profiles. Scent investigation checks for early expiry in rain or removal from the bounded field.
+
 ## What the code covers
 
 | System | Implementation and automated evidence | Boundaries |

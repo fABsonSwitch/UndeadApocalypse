@@ -110,7 +110,45 @@ int main(int argc, char **argv)
     CHECK(paused.director.wait==c.waveDelay-1);
     paused.director.history.lastStartedDay=20;
     CHECK(World::decode("a",paused.encode("a")).director.nextNight(c)==30);
+    World command;
+    command.director.latest=240000;
+    CHECK(command.director.launchManual(false,c));
+    auto &subject=command.members[42];
+    subject.owner=123;
+    subject.benchmark=true;
+    subject.recall=160;
+    subject.goal={.5f,70.f,2.5f};
+    subject.lastTarget=456;
+    auto resume=World::decode("manual",command.encode("manual"));
+    CHECK(resume.director.manual && resume.director.active && resume.director.nextNight(c)==10);
+    CHECK(resume.members.at(42).recall==160 && resume.members.at(42).goal==subject.goal &&
+          resume.members.at(42).lastTarget==456 && resume.members.at(42).benchmark);
+    CHECK(!oldMember.recall && !oldMember.benchmark);
+    Config windows;
+    windows.daytimeChancePercent=windows.nighttimeChancePercent=100;
+    for (int day : {0,1,9,10,11,20})
+        for (int phase=0;phase<24000;phase+=31)
+            for (bool single : {true,false})
+            {
+                World simulation;
+                auto &d=simulation.director;
+                d.latest=day*24000ull+phase;
+                auto scheduled=d.nextNight(windows);
+                bool due=scheduled==uint64_t(day) && phase>=13000;
+                if (!d.launchManual(single,windows))
+                {
+                    CHECK(single && due);
+                    continue;
+                }
+                auto saved=World::decode("s",simulation.encode("s"));
+                auto &r=saved.director;
+                CHECK(r.active && r.manual && r.random==single);
+                CHECK(due || r.nextNight(windows)==scheduled);
+                r.stop();
+                CHECK(!r.update(d.latest,0,true,windows) && !r.active);
+            }
     auto legacy = readFile(file);
+    legacy.erase("manual");
     legacy.erase("speed");
     CHECK(World::decode("a",legacy).speed.checkedDay == 0);
     CHECK(!restored.director.update(253001, 1, true, c));

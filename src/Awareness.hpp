@@ -116,6 +116,33 @@ inline bool supportsClimb(int64_t climber, float y, int64_t support, float base)
     return climber != support && y >= base && y - base <= 2.15f && (y - base > .05f || climber > support);
 }
 
+// Path to a walkable point on this side of the obstruction. The target can be
+// on top of a tall pillar, so do not search only around the target's feet.
+template<class Walkable>
+std::optional<Point> approachPoint(Point from, Point goal, bool retry, Walkable walkable)
+{
+    float dx=goal.x-from.x, dz=goal.z-from.z;
+    float distance=std::sqrt(dx*dx+dz*dz);
+    if (distance < .01f) return {};
+    float reach=std::min(distance,retry ? 6.f : 14.f);
+    bool high=goal.y>from.y+1.25f;
+    float y=high ? from.y : from.y+(goal.y-from.y)*reach/distance;
+    for (int step=0; step<=3 && reach>step; ++step)
+    {
+        float t=(reach-step)/distance;
+        float x=from.x+dx*t, z=from.z+dz*t;
+        for (int offset : {0,-1,1,-2,2,-3,3})
+        {
+            if (high && offset>1) continue;
+            int by=int(std::floor(y))+offset;
+            if (by<=-64 || by>=319) continue;
+            if (walkable(int(std::floor(x)),by,int(std::floor(z))))
+                return Point{x,float(by),z};
+        }
+    }
+    return {};
+}
+
 struct PlayerTrace
 {
     int health = -1;
@@ -156,6 +183,8 @@ struct Memory
     uint64_t expires = 0, seen = 0;
     float priority = 0;
     Cause cause = Cause::Group;
+    int64_t source = 0;
+    bool scent() const { return cause == Cause::Blood || cause == Cause::Scent; }
     bool remember(const Signal &s, uint64_t tick, uint32_t duration)
     {
         if (tick >= s.expires || tick < s.born || s.born < seen ||
@@ -164,7 +193,8 @@ struct Memory
             return false;
         goal = s.pos;
         cause = s.type;
-        expires = s.type == Cause::Blood || s.type == Cause::Scent ?
+        source = s.source;
+        expires = scent() ?
             std::min(tick + duration,s.expires) : tick + duration;
         seen = s.born;
         priority = s.priority;
@@ -270,13 +300,27 @@ class Field
             if (signal.expires > tick && (signal.type==Cause::Blood || signal.type==Cause::Scent) && exposed(signal.pos))
                 signal.expires -= std::min<uint64_t>(40,signal.expires-tick);
     }
+    bool live(const Memory &memory, uint64_t tick) const
+    {
+        if (tick>=memory.expires) return false;
+        if (!memory.scent()) return true;
+        auto cell = cells.find(key(memory.goal));
+        if (cell==cells.end()) return false;
+        for (auto id : cell->second.indices)
+        {
+            auto const &s=ring[id];
+            if (s.type==memory.cause && s.source==memory.source && s.born==memory.seen && s.expires>tick &&
+                s.pos.distance2(memory.goal)<.001f) return true;
+        }
+        return false;
+    }
     void prune(uint64_t tick)
     {
         for (size_t i = 0; i < capacity; ++i)
             if (ring[i].expires && ring[i].expires <= tick) erase(i);
     }
     std::optional<Signal> best(Point p, uint64_t tick, uint64_t since = 0, float minDistance2 = 0,
-                               bool ignoreMuffled = false) const
+                               bool ignoreMuffled = false, float previousPriority = 0) const
     {
         float score = 0;
         std::optional<Signal> result;
@@ -291,7 +335,7 @@ class Field
                     auto &s = ring[id];
                     if (tick >= s.expires || tick < s.born)
                         continue;
-                    if (s.born < since || (ignoreMuffled && (s.type==Cause::Steps || s.type==Cause::Break || s.type==Cause::Jump))) continue;
+                    if (s.born < since || (s.born==since && s.priority<=previousPriority) || (ignoreMuffled && (s.type==Cause::Steps || s.type==Cause::Break || s.type==Cause::Jump))) continue;
                     float distance = p.distance2(s.pos);
                     if (distance < minDistance2) continue;
                     float age = float(s.expires - tick) / float(s.expires - s.born);

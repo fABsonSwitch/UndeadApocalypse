@@ -81,6 +81,12 @@ inline Point throwVelocity(Point feet, Point origin, Point eyes, uint64_t seed)
     return {component(x), component(y), component(z)};
 }
 
+inline bool managedScenario(std::string_view name)
+{
+    return name == "demolition" || name == "stacking" || name == "climbing" ||
+           name == "breaking" || name == "navigation" || name == "speed";
+}
+
 struct Variant
 {
     std::string name, entity;
@@ -125,13 +131,17 @@ struct Director
     bool active = false;
     uint64_t start = 0, end = 0, next = 0, latest = 0;
     uint32_t wave = 0, remaining = 0, size = 0;
-    bool random = false;
+    bool random = false, manual = false;
+    static uint64_t windowAt(uint64_t time)
+    {
+        return time / 24000 * 2 + 1 + (time % 24000 >= 12000);
+    }
     uint64_t lastWindow = 0, warned = 0;
     uint32_t successes = 0, attempts = 0, stalled = 0, wait = 0;
     bool announced() const { return successes != 0; }
     void stop()
     {
-        active = false;
+        active = manual = false;
         remaining = stalled = wait = 0;
     }
     bool watchDelivery(bool delivered)
@@ -143,12 +153,31 @@ struct Director
     void launch(bool single, uint64_t until, const Config &c)
     {
         active = true;
+        manual = false;
         random = single;
         start = next = latest;
         end = until;
         wave = remaining = successes = attempts = stalled = wait = 0;
-        if (single) lastWindow = std::max(lastWindow, latest / 24000 * 2 + 1 + (latest % 24000 >= 12000));
+        lastWindow = std::max(lastWindow, windowAt(latest));
         queueWave(c);
+    }
+    // A command owns the current random window. Only a night command during
+    // a due scheduled night can satisfy that calendar entry.
+    bool launchManual(bool single, const Config &c)
+    {
+        if (active || !c.enabled || !c.hordes || !c.interval) return false;
+        auto day = latest / 24000;
+        auto startTick = day * 24000 + c.nightStart;
+        auto until = latest + c.duration;
+        if (nextNight(c)==day)
+        {
+            if (latest < startTick) until = std::min(until,startTick);
+            else if (single) return false;
+            else history.begin(day,true,c);
+        }
+        launch(single,until,c);
+        manual = true;
+        return true;
     }
     void queueWave(const Config &c)
     {
@@ -178,6 +207,11 @@ struct Director
             changed = true;
         }
         latest = time;
+        if (active && manual && windowAt(time)>lastWindow)
+        {
+            lastWindow=windowAt(time);
+            changed=true;
+        }
         if (!c.enabled || !c.hordes || !eligible || !c.interval)
             return changed;
         if (!active)
@@ -193,7 +227,7 @@ struct Director
             }
             else
             {
-                auto window = day * 2 + 1 + night;
+                auto window = windowAt(time);
                 auto chance = night ? c.nighttimeChancePercent : c.daytimeChancePercent;
                 if ((!night && hour < 6000) || window <= lastWindow || mix(worldSeed ^ window) % 100 >= chance)
                     return changed;
@@ -234,6 +268,14 @@ struct Director
         return first;
     }
 };
+
+// Search around the player first, then down to ground beneath towers.
+// Keep the column scan bounded and let the horizontal/3D caps reject distant sites.
+inline int spawnOffset(int probe)
+{
+    if (probe > 16) return 8 - probe;
+    return probe % 2 == 0 ? probe/2 : -(probe+1)/2;
+}
 
 inline bool safeFloor(std::string_view name, bool full, bool dry, bool exposed, bool surfacePlayer)
 {

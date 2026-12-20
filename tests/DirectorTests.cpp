@@ -136,6 +136,63 @@ int main()
     run.launch(true,254000,waves);
     for (int i=0;i<2399;++i) CHECK(!run.watchDelivery(false));
     CHECK(run.watchDelivery(false) && !run.active && run.remaining==0);
+    Config guaranteed;
+    guaranteed.daytimeChancePercent=guaranteed.nighttimeChancePercent=100;
+    Director command;
+    command.latest=240000;
+    CHECK(command.launchManual(false,guaranteed) && command.manual);
+    CHECK(!command.launchManual(true,guaranteed));
+    command.stop();
+    CHECK(command.nextNight(guaranteed)==10);
+    CHECK(!command.update(246000,0,true,guaranteed));
+    CHECK(command.update(253000,0,true,guaranteed) && command.active && !command.manual);
+    CHECK(command.nextNight(guaranteed)==20);
+    Director afterStop;
+    afterStop.latest=38000;
+    CHECK(afterStop.launchManual(false,guaranteed));
+    afterStop.stop();
+    CHECK(!afterStop.update(38001,0,true,guaranteed) && !afterStop.active);
+    Director dusk;
+    dusk.latest=11999;
+    CHECK(dusk.launchManual(true,guaranteed));
+    dusk.update(12000,0,true,guaranteed);
+    CHECK(dusk.active && dusk.manual && dusk.start==11999);
+    dusk.stop();
+    CHECK(!dusk.update(12001,0,true,guaranteed));
+    Director due;
+    due.latest=253000;
+    CHECK(!due.launchManual(true,guaranteed));
+    CHECK(due.launchManual(false,guaranteed) && due.nextNight(guaranteed)==20);
+    Director priority;
+    priority.latest=252000;
+    CHECK(priority.launchManual(true,guaranteed));
+    CHECK(priority.update(253000,0,true,guaranteed) && !priority.random && !priority.manual);
+    CHECK(managedScenario("speed") && managedScenario("stacking") && !managedScenario("blindness"));
+    for (int height : {2,3,5,10,24})
+    {
+        bool found=false;
+        for (int probe=0;probe<=32;++probe)
+            if (spawnOffset(probe)==-height) found=true;
+        CHECK(found);
+        auto toward=approachPoint({-5.5f,64,.5f},{.5f,64.f+height,.5f},false,
+            [](int x,int y,int){return y==64 && x<0;});
+        CHECK(toward && toward->y==64 && toward->x==-.5f);
+    }
+    CHECK(!approachPoint({}, {1,0,0},false,[](int,int,int){return false;}));
+    auto leg=approachPoint({}, {50,0,0},true,[](int,int,int){return true;});
+    CHECK(leg && leg->x==6);
+    Field rain;
+    rain.emit({{10,0,0},Cause::Blood,1,38,4,1,601});
+    Memory remembered;
+    auto stain=rain.best({9,0,0},465);
+    CHECK(stain && remembered.remember(*stain,465,180));
+    CHECK(rain.live(remembered,465));
+    for (uint64_t tick=480;tick<=520;tick+=20) rain.rain(tick,[](Point){return true;});
+    CHECK(!rain.live(remembered,530) && !rain.count(Cause::Blood,530));
+    Field signals;
+    signals.emit({{1,0,0},Cause::Shot,1,64,8,42,142});
+    signals.emit({{3,0,0},Cause::Steps,1,12,1,75,175});
+    CHECK(signals.best({},76,42,0,false,8)->type==Cause::Steps);
     Director schedule;
     CHECK(schedule.nextNight(c) == 10);
     schedule.latest = 10 * 24000 + 11500;

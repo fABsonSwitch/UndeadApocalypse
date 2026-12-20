@@ -1,5 +1,6 @@
 #pragma once
 #include "Director.hpp"
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -90,7 +91,13 @@ struct Member
     // -2 migrates old members on first load, -1 is the Java unlimited option.
     int ammo = -2;
     unsigned cooldown = 5;
-    NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Member, owner, speed, day, variant, ammo, cooldown)
+    // Only a last observed location survives saving, never an actor pointer or
+    // a pending sound/scent whose field is cleared at world shutdown.
+    std::array<float,3> goal{};
+    unsigned recall = 0;
+    int64_t lastTarget = -1;
+    bool benchmark = false;
+    NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Member, owner, speed, day, variant, ammo, cooldown, goal, recall, lastTarget, benchmark)
 };
 struct World
 {
@@ -108,6 +115,7 @@ struct World
                   {"wave", d.wave},       {"remaining", d.remaining},
                   {"size", d.size},       {"members", members}};
         j["random"] = d.random;
+        j["manual"] = d.manual;
         j["window"] = d.lastWindow;
         j["warned"] = d.warned;
         j["successes"] = d.successes;
@@ -140,6 +148,7 @@ struct World
         if (j.contains("last"))
             d.history.lastStartedDay = j.at("last").get<uint64_t>();
         d.random = j.value("random", false);
+        d.manual = j.value("manual", false);
         d.lastWindow = j.value("window", uint64_t{});
         d.warned = j.value("warned", uint64_t{});
         d.successes = j.value("successes", 0u);
@@ -157,11 +166,16 @@ struct World
         j.at("size").get_to(d.size);
         j.at("members").get_to(w.members);
         for (auto &[key, member] : w.members)
+        {
             if (member.ammo < -2 || member.ammo > 64 || member.cooldown > 2400)
                 throw std::invalid_argument("Invalid demolition state");
+            if (member.recall>2400 || std::abs(member.goal[0])>30000000 ||
+                std::abs(member.goal[2])>30000000 || std::abs(member.goal[1])>4096)
+                member.recall=0;
+        }
         if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > 500 ||
             (d.active &&
-             (d.end <= d.start || (!d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay < d.start / 24000)))))
+             (d.end <= d.start || (!d.manual && !d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay < d.start / 24000)))))
             throw std::invalid_argument("Damaged wave checkpoint");
         return w;
     }

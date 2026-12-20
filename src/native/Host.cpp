@@ -214,6 +214,19 @@ struct Session
     {
         if (dirty)
         {
+            for (auto &[key,m] : state.members)
+            {
+                m.recall=0;
+                auto found=brains.find(key);
+                if (found==brains.end()) continue;
+                auto const &b=found->second;
+                if (b.lastTarget==-1 || b.memory.cause!=Cause::Group ||
+                    b.memory.expires<=tick || b.seenTargetUntil<=tick) continue;
+                auto p=b.memory.goal;
+                m.goal={p.x,p.y,p.z};
+                m.recall=unsigned(std::min(b.memory.expires,b.seenTargetUntil)-tick);
+                m.lastTarget=b.lastTarget;
+            }
             writeFile(file, state.encode(id));
             dirty = false;
         }
@@ -301,10 +314,9 @@ class Host
             {
                 b.profiled = false;
                 b.skinAttempts = 0;
-                b.memory = {};
+                if (!b.pursuing && b.memory.cause != Cause::Group) b.memory = {};
                 b.retry = 0;
                 b.lastInvestigation.reset();
-                b.seenTargetUntil = 0;
             }
         }
         mod.getLogger().info("Loaded host settings");
@@ -314,7 +326,10 @@ class Host
         try
         {
             if (world)
+            {
+                if (world->state.director.active || !world->state.members.empty()) world->dirty = true;
                 world->save();
+            }
         }
         catch (std::exception const &ex)
         {
@@ -333,7 +348,15 @@ class Host
         if (fs::exists(w->file))
             w->state = World::decode(w->id, readFile(w->file));
         for (auto &[id, m] : w->state.members)
+        {
             w->track(id);
+            if (m.benchmark) w->testActors.push_back(id);
+            if (!m.recall) continue;
+            auto &b=w->brains.at(id);
+            b.lastTarget=m.lastTarget;
+            b.seenTargetUntil=std::min(m.recall,cfg.memoryTicks);
+            b.memory={{m.goal[0],m.goal[1],m.goal[2]},b.seenTargetUntil,0,1};
+        }
         world = std::move(w);
     }
     bool active() const
@@ -361,7 +384,11 @@ class Host
         Vec3 to{feet.x, float(pos.y)-.1f, feet.z};
         auto hit = region.clip(from,to,false,ShapeType::Collision,4,false,false,nullptr,
                                [](BlockSource const &,Block const &b,bool) { return !b.isAir(); },false);
-        if (hit.mType != HitResultType::Tile || hit.mBlock != pos || hit.mPos.y <= pos.y) return {};
+        if (hit.mType != HitResultType::Tile || hit.mBlock != pos || hit.mPos.y <= pos.y)
+        {
+            if (block.mDirectData->mIsFullBlock && region.isSolidBlockingBlock(pos)) return float(pos.y)+1.f;
+            return {};
+        }
         return hit.mPos.y;
     }
 
@@ -395,7 +422,11 @@ class Host
                         }
                     }
                 auto draw = feet;
-                if (narrow) { draw.x = pos.x+.5f; draw.z = pos.z+.5f; }
+                if (narrow && region.getBlock(pos).mDirectData->mIsFullBlock)
+                {
+                    draw.x=pos.x+.5f;
+                    draw.z=pos.z+.5f;
+                }
                 std::erase_if(w.stains,[&](auto const &s){ return s.source==uid(player) && s.support==pos; });
                 while (w.stains.size() >= cfg.bloodCap) w.stains.pop_front();
                 w.stains.push_back({draw,pos,w.tick+cfg.bloodTicks,w.tick,uid(player),narrow});
@@ -680,20 +711,25 @@ class Host
         int x = int(std::floor(p.x)), z = int(std::floor(p.z)), cy = int(std::floor(p.y));
         if (!region.hasChunksAt(BlockPos{x, cy, z}, 0, false))
             return false;
-        bool controlled = benchmark && (w.scenario == "demolition" || w.scenario == "stacking" ||
-                                         w.scenario == "climbing" || w.scenario == "breaking" || w.scenario == "navigation");
+        bool controlled = benchmark && managedScenario(w.scenario);
         bool outside = region.canSeeSky(target.getFeetBlockPos());
         auto &v = controlled ? variants.at(w.scenario == "demolition" ? 2 : 0) : choose(variants, w.day(), seed + 5);
-        for (int i = 0; i <= 16; ++i)
+        for (int i = 0; i <= 32; ++i)
         {
-            int y = cy + (i % 2 == 0 ? i / 2 : -(i + 1) / 2);
+            int y = cy + spawnOffset(i);
             if (y <= -64 || y >= 319)
                 continue;
             if (!region.isSolidBlockingBlock(x, y - 1, z) || !region.getBlock(BlockPos{x, y, z}).isAir() ||
                 !region.getBlock(BlockPos{x, y + 1, z}).isAir())
                 continue;
             auto const &floor = region.getBlock(BlockPos{x,y-1,z});
-            if (!safeFloor(floor.getTypeName(),floor.mDirectData->mIsFullBlock,
+            bool full = floor.mDirectData->mIsFullBlock;
+            if (!full)
+            {
+                auto top=surface(region,BlockPos{x,y-1,z},Vec3{p.x,float(y),p.z});
+                full=top && std::abs(*top-y)<.01f;
+            }
+            if (!safeFloor(floor.getTypeName(),full,
                            region.getLiquidBlock(BlockPos{x,y,z}).isAir() && region.getLiquidBlock(BlockPos{x,y+1,z}).isAir(),
                            !outside || region.canSeeSky(BlockPos{x,y,z}),outside)) continue;
             p.y = float(y);
@@ -750,6 +786,7 @@ class Host
             if (v.health > 1)
                 mob->heal(mob->getMaxHealth());
             w.state.members[key] = {uid(target), speed, w.state.director.latest / 24000, v.name};
+            w.state.members[key].benchmark=benchmark;
             w.track(key);
             auto entry = w.brains.find(key);
             if (entry == w.brains.end())
@@ -956,6 +993,17 @@ class Host
         b.retry = w.tick;
     }
 
+    static bool approach(Mob &mob, NavigationComponent &nav, Point from, Point goal, bool retry)
+    {
+        auto &region=mob.getDimensionBlockSource();
+        auto step=approachPoint(from,goal,retry,[&](int x,int y,int z){
+            return region.hasChunksAt(BlockPos{x,y,z},0,false) &&
+                   region.isSolidBlockingBlock(x,y-1,z) && !region.isSolidBlockingBlock(x,y,z) &&
+                   !region.isSolidBlockingBlock(x,y+1,z);
+        });
+        return step && nav.mNavigation.get()->moveTo(nav,mob,Vec3{step->x,step->y,step->z},1.f);
+    }
+
     void think(Level &level, std::vector<Player *> const &players)
     {
         auto &w = *world;
@@ -1029,7 +1077,7 @@ class Host
             }
             daylight(*a, cfg.daylightBurning);
             const bool blind = !managed && cfg.blindOrdinary;
-            if (w.tick < b.retry && !b.obstacle) continue;
+            if (w.tick < b.retry && !b.obstacle && (!b.memory.scent() || w.field.live(b.memory,w.tick))) continue;
             auto p = point(a->getFeetPos());
             Player *visible = nullptr;
             float best = std::numeric_limits<float>::max();
@@ -1080,7 +1128,10 @@ class Host
                         (!nav->mPath.get() || nav->mPath.get()->mIndex >= nav->mPath.get()->mNodes->size()))
                     {
                         ++paths;
-                        if (nav->mNavigation.get()->moveTo(*nav,static_cast<Mob &>(*a),*visible,1.f))
+                        auto &mob=static_cast<Mob &>(*a);
+                        bool moved = managed && goal.y>p.y+1.25f ?
+                            approach(mob,*nav,p,goal,false) : nav->mNavigation.get()->moveTo(*nav,mob,*visible,1.f);
+                        if (moved)
                             ++w.acceptedPaths;
                         else ++w.rejectedPaths;
                     }
@@ -1100,9 +1151,10 @@ class Host
                     a->setTarget(nullptr);
                     b.pursuing = false;
                 }
-                auto since = b.memory.seen + (b.memory.priority>0 ? 1u : 0u);
-                auto cue = w.field.best(p,w.tick,since,2.f);
-                if (cue && occluded(*a,p,*cue)) cue = w.field.best(p,w.tick,since,2.f,true);
+                if (b.memory.scent() && !w.field.live(b.memory,w.tick)) b.memory.expires=0;
+                auto since = b.memory.seen;
+                auto cue = w.field.best(p,w.tick,since,2.f,false,b.memory.priority);
+                if (cue && occluded(*a,p,*cue)) cue = w.field.best(p,w.tick,since,2.f,true,b.memory.priority);
                 if (cue && !b.obstacle && b.memory.remember(*cue,w.tick,cfg.memoryTicks))
                 {
                     if (cue->source != b.lastTarget) b.seenTargetUntil = 0;
@@ -1129,48 +1181,10 @@ class Host
                 bool stationary = b.lastInvestigation && p.distance2(*b.lastInvestigation) < .04f;
                 if (stationary) ++b.failedPaths;
                 b.lastInvestigation = p;
-                auto dest = b.memory.goal;
-                // Approach distant cues in loaded segments and shorten the next leg after a rejected path.
-                float length = std::sqrt(p.distance2(dest));
-                float reach = b.failedPaths ? 6.f : 14.f;
-                if (length > reach)
-                {
-                    float t = reach / length;
-                    dest = {p.x + t * (dest.x - p.x), p.y + t * (dest.y - p.y), p.z + t * (dest.z - p.z)};
-                }
                 ++paths;
-                bool accepted = false;
-                auto &region = a->getDimensionBlockSource();
-                BlockPos check{int(std::floor(dest.x)), int(std::floor(dest.y)), int(std::floor(dest.z))};
-                if (region.hasChunksAt(check, 0, false))
-                {
-                    auto nav = a->getEntityContext().tryGetComponent<NavigationComponent>();
-                    if (nav && nav->mNavigation.get())
-                    {
-                        // Approach the nearest walkable cell on the source side of a wall.
-                        // Do not retry the same solid destination indefinitely.
-                        for (int step=0; step<=3 && !accepted; ++step)
-                        {
-                            auto retreat = std::min(float(step),std::max(0.f,std::min(length,reach)-1.f))/length;
-                            float x = dest.x + (p.x - b.memory.goal.x)*retreat;
-                            float z = dest.z + (p.z - b.memory.goal.z)*retreat;
-                            int bx = int(std::floor(x)), bz = int(std::floor(z));
-                            if (!region.hasChunksAt(BlockPos{bx,check.y,bz},0,false)) break;
-                            bool tried = false;
-                            for (int offset : {0,-1,1,-2,2,-3,3})
-                            {
-                                int y = check.y + offset;
-                                if (y <= -64 || y >= 319 || !region.isSolidBlockingBlock(bx,y-1,bz) ||
-                                    region.isSolidBlockingBlock(bx,y,bz) || region.isSolidBlockingBlock(bx,y+1,bz)) continue;
-                                accepted = nav->mNavigation.get()->moveTo(*nav,static_cast<Mob &>(*a),
-                                                                         Vec3{x,float(y),z},1.f);
-                                tried = true;
-                                break;
-                            }
-                            if (tried) break;
-                        }
-                    }
-                }
+                auto nav=a->getEntityContext().tryGetComponent<NavigationComponent>();
+                bool accepted=nav && nav->mNavigation.get() &&
+                    approach(static_cast<Mob &>(*a),*nav,p,b.memory.goal,b.failedPaths!=0);
                 if (accepted)
                 {
                     ++w.acceptedPaths;
@@ -1230,9 +1244,10 @@ class Host
             std::lock_guard lock(gate);
             if (!active()) return out.error("Inactive");
             world->field.clear(Cause::Blood);
+            world->field.clear(Cause::Scent);
             world->stains.clear();
             for (auto &[id,b] : world->brains)
-                if (b.memory.cause==Cause::Blood) { b.memory={}; b.retry=0; }
+                if (b.memory.scent()) { b.memory={}; b.retry=0; }
             out.success("Injury marks and their scent cleared");
         });
         cmd.overload().text("demolition").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
@@ -1312,6 +1327,8 @@ class Host
                     return out.error("Inactive, test pending or insufficient capacity");
                 if (name == "demolition" && (!cfg.demolition || world->day() < cfg.demolitionDay))
                     return out.error("Demolition locked for this progression day");
+                if (name == "breaking" && world->state.breaches >= cfg.breachLimit)
+                    return out.error("Breach cap reached. Start a new horde to reset the budget.");
                 if (name == "breaking" && (!cfg.hordeBlockBreaking || world->day() < cfg.blockBreakingDay))
                     return out.error("Enable horde block breaking at the configured unlock day");
                 world->scenario = name;
@@ -1496,14 +1513,10 @@ class Host
             if (!active() || !cfg.hordes)
                 return out.error("Hordes inactive");
             auto &d = world->state.director;
-            auto day = d.latest / 24000;
             if (d.active) return out.error("Horde already active");
             if (!origin.getLevel() || int(origin.getLevel()->getDifficulty())==0)
                 return out.error("Hordes require a non-Peaceful world");
-            auto until = (day + 1) * 24000;
-            if (single && d.latest % 24000 < 12000) until -= 12000;
-            d.launch(single, std::min(d.latest + cfg.duration, until), cfg);
-            if (!single) d.history.lastStartedDay = std::max(day,d.history.lastStartedDay.value_or(0));
+            if (!d.launchManual(single,cfg)) return out.error("Scheduled night due. Use /undead night.");
             world->state.breaches = 0;
             world->dirty = true;
             try
@@ -1686,14 +1699,19 @@ class Host
             for (auto *p : players)
                 p->sendMessage("§cThe sun is starting to set and you feel uneasy about the coming night...");
         }
-        if (d.update(time, worldKey(w.id), (d.active ? monsters : automatic) && !players.empty(), cfg))
+        if (d.active && !d.manual && !automatic)
+        {
+            d.stop();
+            w.dirty = true;
+        }
+        if (d.update(time, worldKey(w.id), (d.manual ? monsters : automatic) && !players.empty(), cfg))
         {
             if (d.active && d.wave == 1 && d.successes==0) w.state.breaches = 0;
             w.dirty = true;
             w.save();
 
         }
-        if (d.active && !d.remaining && w.tick % 20==0) w.dirty=true;
+        if (d.active && w.tick % 20==0) w.dirty=true;
         if (automatic && cfg.naturalDaytime && time % 24000 < 12000 && !players.empty() &&
             w.brains.size() < cfg.daytimePopulationCap && w.tick % 20 == 0)
         {
