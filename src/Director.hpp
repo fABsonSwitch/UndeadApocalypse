@@ -62,6 +62,25 @@ struct Point
     }
 };
 
+inline bool canThrow(float distanceSquared, bool visible, int ammo, unsigned cooldown)
+{
+    return distanceSquared > 5.f && distanceSquared < 18.f && visible && ammo != 0 && cooldown == 0;
+}
+
+inline Point throwVelocity(Point feet, Point origin, Point eyes, uint64_t seed)
+{
+    float x = eyes.x - feet.x, z = eyes.z - feet.z;
+    float y = eyes.y - 1.1f - origin.y + .2f * std::sqrt(x*x + z*z);
+    float length = std::sqrt(x*x + y*y + z*z);
+    if (length == 0) return {};
+    auto unit = [&]() { return float(mix(++seed) & 0xffffff) / 16777216.f; };
+    auto component = [&](float d) {
+        float u = unit();
+        return .8f * (d / length + (u - unit()) * .0172275f * 12.f);
+    };
+    return {component(x), component(y), component(z)};
+}
+
 struct Variant
 {
     std::string name, entity;
@@ -75,7 +94,7 @@ inline std::vector<Variant> registry(const Config &c)
              c.hordeDamagePercent / 100.f},
             {"elite", "minecraft:zombie", c.eliteDay, c.eliteWeight, c.eliteSpeedPercent / 100.f,
              c.eliteHealthPercent / 100.f, c.eliteDamagePercent / 100.f},
-            {"demolition", "minecraft:zombie", c.demolitionDay, c.demolitionWeight, c.demolitionSpeedPercent / 100.f,
+            {"demolition", "minecraft:zombie", c.demolitionDay, c.demolition ? c.demolitionWeight : 0u, c.demolitionSpeedPercent / 100.f,
              c.demolitionHealthPercent / 100.f, c.demolitionDamagePercent / 100.f}};
 }
 

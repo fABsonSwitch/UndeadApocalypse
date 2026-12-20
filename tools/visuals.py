@@ -83,15 +83,31 @@ def slot(row):
         return int(n)
     return 1632 if '/optifine/' in path else 1633
 
+def encode_emission(base,mask,destination):
+    # Bedrock entity_emissive_alpha uses partially transparent pixels for emission.
+    # Preserve the body, cutouts and UV padding, and change only source mask pixels.
+    from PIL import Image
+    with Image.open(base) as source, Image.open(mask) as eyes:
+        pixels=source.convert('RGBA')
+        glow=eyes.convert('RGBA')
+        if pixels.size != glow.size:
+            raise ValueError('Mismatched base and eye dimensions')
+        for y in range(glow.height):
+            for x in range(glow.width):
+                r,g,b,a=glow.getpixel((x,y))
+                if a:
+                    pixels.putpixel((x,y),(r,g,b,max(32,255-round(223*a/255))))
+        pixels.save(destination)
+
 def compact_variants(stage,root,description):
     rows=json.loads((stage/'catalog.json').read_text())
     controllers={}
     models={'zombie':'geometry.zombie.v1.8','husk':'geometry.zombie.husk.v1.8',
             'drowned':'geometry.zombie.drowned.v1.16'}
-    for kind in ('base','glow'):
+    for kind in ('base','lit'):
         table='Array.ua_small_'+kind
         controllers['controller.render.ua.compact.'+kind]=dict(
-            geometry='Geometry.default',materials=[{'*':'Material.default' if kind=='base' else 'Material.glow'}],
+            geometry='Geometry.default',materials=[{'*':'Material.default' if kind=='base' else 'Material.lit'}],
             arrays=dict(textures={table:['Texture.'+kind+str(i) for i in range(16)]}),
             textures=[table+'[math.clamp(math.floor(v.ua_choice ?? 0), 0, 15)]'])
     save(root/'render_controllers/ua.compact.json',dict(format_version='1.8.0',render_controllers=controllers))
@@ -107,16 +123,19 @@ def compact_variants(stage,root,description):
             raise ValueError('Incomplete compact catalogue for '+mob)
         textures={}
         for i,row in enumerate(candidates):
-            for kind,source in [('base','base'),('glow','emissive')]:
-                name=kind+str(i)
-                textures[name]='textures/ua/compact/'+mob+'_'+name
-                target=root/(textures[name]+'.png')
-                target.parent.mkdir(parents=True,exist_ok=True)
-                shutil.copyfile(stage/'skins'/row['id']/(source+'.png'),target)
+            folder=stage/'skins'/row['id']
+            prefix='textures/ua/compact/'+mob+'_'
+            textures['base'+str(i)]=prefix+'base'+str(i)
+            textures['lit'+str(i)]=prefix+'lit'+str(i)
+            target=root/(prefix+'base'+str(i)+'.png')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(folder/'base.png',target)
+            shutil.copyfile(folder/'emissive.png',root/(prefix+'glow'+str(i)+'.png'))
+            encode_emission(folder/'base.png',folder/'emissive.png',root/(prefix+'lit'+str(i)+'.png'))
         textures['default']=textures['base0']
         spec=dict(description,identifier='minecraft:'+mob,textures=textures,
-                  geometry={'default':models[mob]},materials={'default':mob,'glow':'entity_emissive_layer_alpha_test'},
-                  render_controllers=list(controllers))
+                  geometry={'default':models[mob]},materials={'default':mob,'lit':'entity_emissive_alpha'},
+                  render_controllers=['controller.render.ua.compact.lit'])
         spec['scripts']=dict(description['scripts'],initialize=[
             'v.ua_choice = math.random_integer(0, 15);'])
         spec['scripts']['pre_animation']=[*description['scripts']['pre_animation'],
@@ -155,13 +174,18 @@ def generate(stage,root,emissive=True):
     dest.mkdir(exist_ok=True,parents=True)
     textures={};controllers={};materials={}
     for kind,source,material in [('base','base','entity_alphatest'),
-                                 ('glow','emissive','entity_emissive_layer_alpha_test')]:
-        if kind=='glow' and not emissive:
+                                 ('lit','emissive','entity_emissive_alpha')]:
+        if kind=='lit' and not emissive:
             continue
         array=[]
         for row in rows:
             name=kind+str(slot(row))
-            shutil.copyfile(stage/'skins'/row['id']/(source+'.png'),dest/(name+'.png'))
+            folder=stage/'skins'/row['id']
+            if kind=='lit':
+                shutil.copyfile(folder/'emissive.png',dest/('glow'+str(slot(row))+'.png'))
+                encode_emission(folder/'base.png',folder/'emissive.png',dest/(name+'.png'))
+            else:
+                shutil.copyfile(folder/(source+'.png'),dest/(name+'.png'))
             textures[name]='textures/ua/'+name
             array.append('Texture.'+name)
         # Slot zero uses the archive's unnumbered base, including its exact eye mask.
@@ -181,7 +205,7 @@ def generate(stage,root,emissive=True):
                            pre_animation=[
                                'v.ua_fall = q.is_alive ? 0.0 : math.min(1.0, (v.ua_fall ?? 0.0) + 1.43 * q.delta_time);',
                                'v.ua_climb = (!q.is_on_ground && !q.is_in_water && q.vertical_speed > 0.0) ? math.clamp(q.vertical_speed / 2.0, 0.0, 1.0) : 0.0;']),
-              render_controllers=list(controllers))
+              render_controllers=['controller.render.ua.lit' if emissive else 'controller.render.ua.base'])
     save(root/'entity/zombie.entity.json',{'format_version':'1.10.0','minecraft:client_entity':{'description':desc}})
     desc['animations']={'stride':'animation.humanoid.move','look':'animation.humanoid.look_at_target.default',
         'strike':'animation.zombie.attack_bare_hand','swim':'animation.zombie.swimming'}
@@ -194,5 +218,5 @@ def generate(stage,root,emissive=True):
     save(root/'render_controllers/ua.render_controllers.json',dict(format_version='1.8.0',render_controllers=controllers))
     save(root/'manifest.json',dict(format_version=2,header=dict(name='Undead Apocalypse Bundled',
         description='Private zombie appearance and animation adapter',uuid='e73219a7-2b3b-45b0-8e4f-7ff851655299',
-        version=[0,1,6],min_engine_version=[1,26,60]),modules=[
-        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,6])]))
+        version=[0,1,7],min_engine_version=[1,26,60]),modules=[
+        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,7])]))

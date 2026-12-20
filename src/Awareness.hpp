@@ -51,11 +51,16 @@ inline float awarenessScale(uint64_t day, Config const &cfg)
 inline unsigned demolitionTicks(std::string_view name, unsigned tier)
 {
     // Java defaultDestroyTime * 1.5 / 0.05. Unknown blocks stay protected.
-    if (name == "minecraft:dirt" || name == "minecraft:sand") return 15;
+    if (name == "minecraft:pointed_dripstone") return 1;
+    if (name == "minecraft:dirt" || name == "minecraft:sand" || name == "minecraft:red_sand") return 15;
     if (name == "minecraft:grass_block" || name == "minecraft:gravel") return 18;
     if (tier >= 2)
     {
-        if (name == "minecraft:stone") return 45;
+        if (name == "minecraft:stone" || name == "minecraft:stone_bricks" || name == "minecraft:granite" ||
+            name == "minecraft:diorite" || name == "minecraft:andesite") return 45;
+        if (name == "minecraft:deepslate") return 90;
+        if (name.substr(0,10) == "minecraft:" && name.size() >= 7 && name.substr(name.size()-7) == "_planks")
+            return 60;
         if (name == "minecraft:cobblestone" || name == "minecraft:bricks" ||
             name == "minecraft:oak_planks" || name == "minecraft:birch_planks" ||
             name == "minecraft:spruce_planks") return 60;

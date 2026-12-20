@@ -42,6 +42,11 @@ int main()
     CHECK(blood.count(Cause::Blood, 2) == 1 && blood.count(Cause::Blood, 30) == 0);
     blood.clear(Cause::Blood);
     CHECK(blood.best({},2)->type == Cause::Steps);
+    CHECK(!canThrow(5, true, 1, 0) && !canThrow(18, true, 1, 0));
+    CHECK(canThrow(9, true, -1, 0) && canThrow(12, true, 1, 0));
+    CHECK(!canThrow(10, false, 5, 0) && !canThrow(12, true, 0, 0) && !canThrow(9, true, 1, 1));
+    auto launch = throwVelocity({}, {.5f,.5f,.5f}, {3,1.6f,0}, 100);
+    CHECK(launch.x > .5f && launch.x < 1.f && std::abs(launch.z) < .17f);
     SpeedScale scale;
     CHECK(!scale.update(11499, true, c));
     CHECK(scale.update(11500, true, c));

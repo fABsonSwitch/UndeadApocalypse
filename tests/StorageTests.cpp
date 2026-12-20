@@ -30,6 +30,10 @@ int main(int argc, char **argv)
         auto scratch = fs::current_path() / "ua-tests" / "personal";
         for (auto name : {"audio.template", "bundled.template", "vanilla.template", "zombie.compact.template", "husk.compact.template", "drowned.compact.template"})
             writeFile(scratch / "library" / name, readFile(fs::path(argv[1]) / name));
+        auto textures = fs::path(argv[1]).parent_path() / "resource_packs/ua_visuals/textures/ua/compact";
+        auto dest = scratch / "resource_packs/ua_visuals/textures/ua/compact";
+        fs::create_directories(dest);
+        fs::copy(textures, dest, fs::copy_options::overwrite_existing);
         auto active = scratch / "resource_packs/ua_visuals/entity/zombie.entity.json";
         for (int mode : {1, 2, 0, 4, 0})
         {
@@ -40,16 +44,33 @@ int main(int argc, char **argv)
             if (mode != 4)
             {
                 auto description = readFile(active).at("minecraft:client_entity").at("description");
+                CHECK(description.at("render_controllers").size() == 1);
                 CHECK(description.at("textures").size() == (mode == 0 ? 33 : 3266));
                 CHECK(description.at("animations").size() == (mode == 1 ? 9 : 4));
             }
         }
+        auto getPass = [&]() {
+            return readFile(active)["minecraft:client_entity"]["description"]["render_controllers"][0].get<std::string>();
+        };
+        CHECK(getPass() == "controller.render.ua.compact.lit");
+        CHECK(prepareResources(scratch, parseConfig(Json{{"emissiveEyes",false}})));
+        CHECK(getPass() == "controller.render.ua.compact.base");
+        fs::remove(dest / "zombie_lit5.png");
+        CHECK(prepareResources(scratch, Config{}) && getPass() == "controller.render.ua.compact.base");
+        fs::remove(dest / "zombie_base5.png");
+        CHECK(prepareResources(scratch, Config{}) && !fs::exists(active));
         auto sounds = readFile(scratch / "resource_packs/ua_audio/sounds/sound_definitions.json");
         CHECK(sounds.at("sound_definitions").at("mob.zombie.say").at("sounds").size() == 195);
         std::cout << "Private template round trip passed\n";
         return 0;
     }
     auto file = fs::current_path() / "ua-tests" / "checkpoint.json";
+    auto upgraded = normalizeSettings(Json{{"waveSize",6},{"dynamicSpeedScaling",true}});
+    CHECK(upgraded.at("waveSize")==6 && upgraded.at("demolitionAmmo")==5);
+    auto preset = normalizeSettings(Json{{"applyPreset",4}});
+    CHECK(preset.at("applyPreset")==0 && preset.at("activeCap")==250);
+    preset["aiBudget"]=15;
+    CHECK(normalizeSettings(preset).at("aiBudget")==15);
     auto c = parseConfig(defaults());
     CHECK(c.hordes && c.waveSize == 24 && c.interval == 10);
     CHECK(rejects([] { parseConfig(Json{{"interval", 0}}); }));
@@ -65,6 +86,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 17; ++i)
         w.director.spawned(c);
     w.members[-987654321012345LL] = {234567891234567LL, 1.05f, 10, "horde"};
+    w.members[12] = {8, 1.3f, 30, "demolition", 0, 99};
     w.breaches = 2;
     w.speed = {21, 4, 5, true};
     writeFile(file, w.encode("a"));
@@ -72,6 +94,9 @@ int main(int argc, char **argv)
     CHECK(restored.members.begin()->first == -987654321012345LL);
     CHECK(restored.members.begin()->second.owner == 234567891234567LL);
     CHECK(restored.breaches == 2);
+    CHECK(restored.members.at(12).ammo == 0 && restored.members.at(12).cooldown == 99);
+    auto oldMember = Json{{"owner",1},{"speed",1.f},{"day",3},{"variant","demolition"}}.get<Member>();
+    CHECK(oldMember.ammo == -2 && oldMember.cooldown == 5);
     CHECK(restored.speed.checkedDay == 21 && restored.speed.partialDays == 4 &&
           restored.speed.bonusPercent == 5 && restored.speed.playerSeen);
     auto legacy = readFile(file);

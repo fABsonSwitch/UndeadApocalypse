@@ -39,8 +39,26 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             auto &spec = client.at("minecraft:client_entity").at("description");
             if (spec.at("identifier") != "minecraft:" + mob)
                 throw std::runtime_error("Unexpected compact entity");
-            if (!cfg.emissive)
-                spec["render_controllers"] = Json::array({"controller.render.ua.compact.base"});
+            bool useEmission = cfg.emissive;
+            bool usable = true;
+            for (int i = 0; i < 16; ++i)
+            {
+                auto exists = [&](std::string const &prefix) {
+                    auto key = prefix + std::to_string(i);
+                    auto &textures = spec.at("textures");
+                    return textures.contains(key) && fs::is_regular_file(folder / "ua_visuals" /
+                        (textures.at(key).get<std::string>() + ".png"));
+                };
+                if (!exists("base")) { usable = false; break; }
+                useEmission = useEmission && exists("lit");
+            }
+            if (!usable)
+            {
+                park(target);
+                continue;
+            }
+            spec["render_controllers"] = Json::array({useEmission ? "controller.render.ua.compact.lit"
+                                                                   : "controller.render.ua.compact.base"});
             writeFile(target, client);
         }
         else if (mob != "zombie" || !cfg.enabled || cfg.animation == AnimationMode::TextureOnly ||

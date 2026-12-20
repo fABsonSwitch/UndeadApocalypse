@@ -18,6 +18,16 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(min=int(limits[0]), max=int(limits[1]), step=1)
     if section in ('Appearance','Audio') and key!='publishSkinId':
         opt['description']='Requires a game restart and locally imported Tissou assets.'
+    if key=='applyPreset':
+        opt=dict(key=key,label='Apply budget preset',choices=[
+            dict(value=i,label=v) for i,v in enumerate(['Custom','Maximum performance','Balanced','High quality','Extreme horde'])],
+            description='Applies the selected budgets once. Reopen the menu to see and edit the values.')
+    if key=='demolitionAmmo':
+        opt.update(label='TNT per demolition zombie',description='Zero supplies unlimited throws. Applies at first equipment.')
+    if key=='demolitionTerrain':
+        opt.update(description='Allow TNT terrain damage when mobGriefing and TNT explosions are enabled.')
+    if key=='hordeBlockBreaking':
+        opt.update(description='Allow horde and elite zombies to break permitted blocks after unlock. Requires mobGriefing.')
     if key=='removeBabyUndead':
         opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
     if key=='animationMode':

@@ -4,5 +4,5 @@
     "version": "${modVersion}",
     "type": "native",
     "platform": "${modPlatform}",
-    "optionalDependencies": [{"name":"tacz","version":"1.2.0-beta.3"}]
+    "optionalDependencies": [{"name":"tacz","version":"=1.2.0-beta.3"}]
 }

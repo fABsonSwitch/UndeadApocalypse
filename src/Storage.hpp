@@ -64,13 +64,33 @@ inline Json defaults()
     return j;
 }
 
+// One-shot selection writes ordinary editable fields back to ModMenuBE.
+inline Json normalizeSettings(Json const &settings)
+{
+    auto merged = defaults();
+    merged.update(settings);
+    auto preset = parseConfig(merged).applyPreset;
+    if (preset)
+    {
+        struct Limits { unsigned ai, paths, delay, spawns, cap; };
+        constexpr Limits presets[] = {{6,1,40,1,64}, {12,3,30,2,100}, {24,6,15,3,125}, {32,6,20,4,250}};
+        auto values = presets[preset - 1];
+        merged.update(Json{{"aiBudget",values.ai},{"pathBudget",values.paths},{"pathDelay",values.delay},
+                           {"spawnPerTick",values.spawns},{"activeCap",values.cap},{"applyPreset",0}});
+    }
+    return merged;
+}
+
 struct Member
 {
-    int64_t owner;
-    float speed;
-    uint64_t day;
+    int64_t owner = 0;
+    float speed = 1;
+    uint64_t day = 0;
     std::string variant;
-    NLOHMANN_DEFINE_TYPE_INTRUSIVE(Member, owner, speed, day, variant)
+    // -2 migrates old members on first load, -1 is the Java unlimited option.
+    int ammo = -2;
+    unsigned cooldown = 5;
+    NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Member, owner, speed, day, variant, ammo, cooldown)
 };
 struct World
 {
@@ -131,6 +151,9 @@ struct World
         j.at("remaining").get_to(d.remaining);
         j.at("size").get_to(d.size);
         j.at("members").get_to(w.members);
+        for (auto &[key, member] : w.members)
+            if (member.ammo < -2 || member.ammo > 64 || member.cooldown > 2400)
+                throw std::invalid_argument("Invalid demolition state");
         if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > 500 ||
             (d.active &&
              (d.end <= d.start || (!d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay != d.start / 24000)))))

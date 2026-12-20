@@ -26,7 +26,22 @@ Automated coverage includes independent daytime and guaranteed scheduling, pendi
 
 ## Texture compatibility and babies
 
-Automatic uses 16 Tissou variants per family with separate eye layers and baby scaling. Texture only (4) keeps the active client animations with one standard image per family and renderer-dependent MER emission. Horde volume defaults to 115 percent of the previous gain. A higher-priority pack can supply its own textures. Restart after resource changes. Remove baby undead in Behavior defaults on and removes loaded Overworld babies of those species plus minecraft:frostbite when available. Switching it off allows future babies.
+Automatic uses 16 Tissou variants per family with single-pass emissive body textures and baby scaling. Texture only (4) keeps the active client animations with one standard image per family and renderer-dependent MER emission. Horde volume defaults to 115 percent of the previous gain. A higher-priority pack can supply its own textures. Restart after resource changes. Remove baby undead in Behavior defaults on and removes loaded Overworld babies of those species plus minecraft:frostbite when available. Switching it off allows future babies.
+
+## New operator checks after dev.12
+
+Use only a disposable world for explosive tests. No live acceptance is claimed.
+
+| Setup and command | Pass | Failure |
+|---|---|---|
+| Automatic, emissive eyes on, restart. Summon zombie, husk and drowned in daylight and darkness | Full textured bodies and correctly aligned eyes and equipment | Detached armor, glowing fragments, missing body or full-body glow |
+| Survival, /undead day 100 then /undead test tnt and /undead demolition status | Tagged demolition member carries five TNT. At three blocks with clear sight, ammo decreases after a throw. Cooldown resumes after reload | Duplicate explosions, missing TNT or consumption on a rejected launch |
+| Repeat with mobGriefing disabled | No terrain or fire damage | Blocks lost |
+| Enable Horde block breaking in Behavior, mobGriefing on, /undead test breaking | A blocked horde zombie can breach dirt at tier 1. Stone requires tier 2. Diamond blocks stay intact | Protected blocks break, or cracks continue after losing the target |
+| /undead test blood then /undead blood status | A stationary mark fades while scent expires | Repeated bursts or airborne marks |
+| /undead performance cleanup then /undead day reset | Loaded test mobs removed and natural progression restored | Other mobs removed or override retained |
+
+Additional commands include /undead spawning status, /undead progression awareness, /undead progression spawning, /undead test announcement warning, /undead test announcement night, /undead test announcement random, /undead test sleep, /undead test persistence and /undead test multiplayer. The last three report host state. Apply budget preset writes editable budgets then switches to Custom. The Extreme horde preset raises the tracked cap to 250.
 
 ## Current operator reference and acceptance scope
 

@@ -72,7 +72,23 @@ with ZipFile(args.file) as z:
             assert spec['textures']['default']==spec['textures']['base0']
             assert spec['materials']['default']==mob
             assert spec['geometry']['default'].startswith('geometry.zombie.')
-            assert spec['render_controllers'][0]=='controller.render.ua.compact.base'
+            assert spec['render_controllers']==['controller.render.ua.compact.lit']
+            assert spec['materials']['lit']=='entity_emissive_alpha'
+            from PIL import Image
+            from io import BytesIO
+            for index in range(16):
+                prefix=rp+'textures/ua/compact/'+mob+'_'
+                def pixels(kind):
+                    return Image.open(BytesIO(z.read(prefix+kind+str(index)+'.png'))).convert('RGBA')
+                base,mask,lit=map(pixels,('base','glow','lit'))
+                assert base.size==lit.size==mask.size
+                assert lit.getchannel('A').histogram()[255]>850
+                for x,y in ((x,y) for y in range(base.height) for x in range(base.width)):
+                    body,eye,result=base.getpixel((x,y)),mask.getpixel((x,y)),lit.getpixel((x,y))
+                    if eye[3]:
+                        assert result[:3]==eye[:3] and 0<result[3]<255
+                    else:
+                        assert result==body
             assert 'query.is_baby' in spec['scripts']['scale']
             assert all(rp+path+'.png' in names for path in spec['textures'].values())
         rc=read(rp+'render_controllers/ua.render_controllers.json')['render_controllers']
@@ -83,7 +99,7 @@ with ZipFile(args.file) as z:
             spec=read('library/'+template+'.template')['minecraft:client_entity']['description']
             assert spec['min_engine_version']=='1.26.60'
         assert set(desc['animations'].values())==set(anim)
-        assert set(desc['render_controllers'])==set(rc)
+        assert desc['render_controllers']==['controller.render.ua.lit'] and 'controller.render.ua.base' in rc
         for value in rc.values():
             for table in value['arrays']['textures'].values():
                 assert len(table)==1634
