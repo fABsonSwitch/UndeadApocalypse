@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(UndeadApocalypse LANGUAGES CXX)
+enable_testing()
+add_executable(core_tests tests/CoreTests.cpp)
+target_include_directories(core_tests PRIVATE src)
+target_compile_features(core_tests PRIVATE cxx_std_17)
+add_test(NAME core_tests COMMAND core_tests)
