@@ -1,5 +1,9 @@
 # Undead Apocalypse parity and compatibility
 
+## Dev.11 recording and renderer changes
+
+Spawn eggs produced visible equipment and missing bodies. The inspection command reported a published slot. The clip also showed fire in daylight. Automatic now references the native per-species geometry and default material with a default texture binding. First discovery checks a small area every five ticks alongside the existing wider sweep. The recording confirms Day 10 output. Runtime body visibility, daylight immunity and overlay alignment on this revision await verification.
+
 ## Dev.7 gameplay evidence and follow-up
 
 The host confirmed random and manual night spawning, sound and red text, status, stop and clear. The Day 50 clip shows standard green zombies at the pillar. Smooth Moves was first in the world resource list. Client render precedence is unresolved. The private build now also serves the original unnumbered Tissou texture at the vanilla zombie path. The original Zombie Awareness 64px injury mark replaces the scattered particles in personal builds. Standing sight defaults to eight blocks and stealth contact to two. Path acceptance counters measure native requests, not arrival. Pillar ascent, appearance variation and scent investigation still need runtime evidence.

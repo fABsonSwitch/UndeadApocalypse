@@ -20,6 +20,11 @@ with ZipFile(args.file) as z:
     for path in names:
         if path.endswith(('.json','.template')):
             read(path)
+    icon=Path('icon.png').read_bytes()
+    assert icon.startswith(b'\x89PNG\r\n\x1a\n') and z.read('icon.png')==icon
+    for path in names:
+        if path.startswith('resource_packs/') and path.endswith('/manifest.json'):
+            assert z.read(path.removesuffix('manifest.json')+'pack_icon.png')==icon
     manifest=read('manifest.json')
     assert manifest['platform']=='client' and manifest['type']=='native'
     dll=z.read(manifest['entry'])
@@ -50,7 +55,7 @@ with ZipFile(args.file) as z:
         assert not any(n.startswith(('resource_packs/ua_audio/','resource_packs/ua_visuals/','library/')) for n in names)
     assert 'resource_packs/ua_effects/particles/blood.json' in names
     if not args.source:
-        assert not any(n.endswith(('.ogg','.png')) for n in names)
+        assert not any(n.endswith(('.ogg','.png')) and n not in ('icon.png','resource_packs/ua_effects/pack_icon.png') for n in names)
     else:
         rp='resource_packs/ua_visuals/'
         assert rp+'entity/zombie.entity.json' not in names
@@ -63,7 +68,11 @@ with ZipFile(args.file) as z:
             assert 'minecraft:emitter_shape_disc' not in components
         for mob in ('zombie','husk','drowned'):
             spec=read('library/'+mob+'.compact.template')['minecraft:client_entity']['description']
-            assert spec['identifier']=='minecraft:'+mob and len(spec['textures'])==32
+            assert spec['identifier']=='minecraft:'+mob and len(spec['textures'])==33
+            assert spec['textures']['default']==spec['textures']['base0']
+            assert spec['materials']['default']==mob
+            assert spec['geometry']['default'].startswith('geometry.zombie.')
+            assert spec['render_controllers'][0]=='controller.render.ua.compact.base'
             assert 'query.is_baby' in spec['scripts']['scale']
             assert all(rp+path+'.png' in names for path in spec['textures'].values())
         rc=read(rp+'render_controllers/ua.render_controllers.json')['render_controllers']

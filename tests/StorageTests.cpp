@@ -40,7 +40,7 @@ int main(int argc, char **argv)
             if (mode != 4)
             {
                 auto description = readFile(active).at("minecraft:client_entity").at("description");
-                CHECK(description.at("textures").size() == (mode == 0 ? 32 : 3266));
+                CHECK(description.at("textures").size() == (mode == 0 ? 33 : 3266));
                 CHECK(description.at("animations").size() == (mode == 1 ? 9 : 4));
             }
         }

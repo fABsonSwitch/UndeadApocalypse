@@ -86,12 +86,14 @@ def slot(row):
 def compact_variants(stage,root,description):
     rows=json.loads((stage/'catalog.json').read_text())
     controllers={}
+    models={'zombie':'geometry.zombie.v1.8','husk':'geometry.zombie.husk.v1.8',
+            'drowned':'geometry.zombie.drowned.v1.16'}
     for kind in ('base','glow'):
         table='Array.ua_small_'+kind
         controllers['controller.render.ua.compact.'+kind]=dict(
-            geometry='Geometry.default',materials=[{'*':'Material.'+kind}],
+            geometry='Geometry.default',materials=[{'*':'Material.default' if kind=='base' else 'Material.glow'}],
             arrays=dict(textures={table:['Texture.'+kind+str(i) for i in range(16)]}),
-            textures=[table+'[v.ua_choice]'])
+            textures=[table+'[math.clamp(math.floor(v.ua_choice ?? 0), 0, 15)]'])
     save(root/'render_controllers/ua.compact.json',dict(format_version='1.8.0',render_controllers=controllers))
     for mob in ('zombie','husk','drowned'):
         pool=[r for r in rows if '/zombie/'+mob in r['source'] and r['size']==64 and r['mask']
@@ -111,7 +113,10 @@ def compact_variants(stage,root,description):
                 target=root/(textures[name]+'.png')
                 target.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(stage/'skins'/row['id']/(source+'.png'),target)
-        spec=dict(description,identifier='minecraft:'+mob,textures=textures,render_controllers=list(controllers))
+        textures['default']=textures['base0']
+        spec=dict(description,identifier='minecraft:'+mob,textures=textures,
+                  geometry={'default':models[mob]},materials={'default':mob,'glow':'entity_emissive_layer_alpha_test'},
+                  render_controllers=list(controllers))
         spec['scripts']=dict(description['scripts'],initialize=[
             'v.ua_choice = math.random_integer(0, 15);'])
         spec['scripts']['pre_animation']=[*description['scripts']['pre_animation'],
@@ -189,5 +194,5 @@ def generate(stage,root,emissive=True):
     save(root/'render_controllers/ua.render_controllers.json',dict(format_version='1.8.0',render_controllers=controllers))
     save(root/'manifest.json',dict(format_version=2,header=dict(name='Undead Apocalypse Bundled',
         description='Private zombie appearance and animation adapter',uuid='e73219a7-2b3b-45b0-8e4f-7ff851655299',
-        version=[0,1,5],min_engine_version=[1,26,60]),modules=[
-        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,5])]))
+        version=[0,1,6],min_engine_version=[1,26,60]),modules=[
+        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,6])]))

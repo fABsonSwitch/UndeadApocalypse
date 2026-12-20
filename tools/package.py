@@ -34,6 +34,9 @@ assert keys==set(json.loads((menu/'config.json').read_text()))
 with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     for path in ('manifest.json',manifest['entry']):
         z.write(src/path,path)
+    z.write('icon.png','icon.png')
+    for pack in (['ua_effects','ua_visuals','ua_audio'] if private else ['ua_effects']):
+        z.write('icon.png',f'resource_packs/{pack}/pack_icon.png')
     z.write(menu/'modmenu.json','modmenu.json')
     # The DLL creates defaults on first load. Never replace an existing user's settings.
     z.write(menu/'config.json','default-config.json')

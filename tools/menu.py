@@ -31,7 +31,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='daylightBurning':
         opt['description']='When off, tracked vanilla zombies lose their daylight ignition component.'
     groups.setdefault(section, []).append(opt)
-adapter = {'config': {'files': [dict(path='config/config.json', title='Host settings',
+adapter = {'icon':'icon.png','config': {'files': [dict(path='config/config.json', title='Host settings',
     sections=[dict(title=k, options=v) for k,v in groups.items()])]}}
 out = root/'build/menu'
 out.mkdir(parents=True,exist_ok=True)

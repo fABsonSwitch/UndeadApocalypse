@@ -466,6 +466,7 @@ class Host
                 mob->remove();
                 return false;
             }
+            daylight(*mob, cfg.daylightBurning);
             if (benchmark)
             {
                 mob->addTag("ua_benchmark");
@@ -1106,19 +1107,30 @@ class Host
             return true;
         });
         // Restored chunks and command summons can bypass SpawnedMobEvent.
-        if (!observers.empty() && (w.tick == 1 || w.tick % 40 == 0))
+        if (!observers.empty() && (w.tick == 1 || w.tick % 5 == 0))
         {
-            auto &player = *observers[(w.tick / 40) % observers.size()];
+            const bool fullScan = w.tick == 1 || w.tick % 40 == 0;
+            auto index = fullScan ? w.tick / 40 : w.tick / 5;
+            auto &player = *observers[index % observers.size()];
             auto pos = player.getFeetPos();
-            Vec3 range{64, 32, 64};
+            Vec3 range = fullScan ? Vec3{64, 32, 64} : Vec3{10, 8, 10};
             auto &region = player.getDimensionBlockSource();
+            std::vector<Id> fresh;
             for (auto actor : region.fetchEntities(nullptr, AABB{pos - range, pos + range}, true, false))
             {
                 if (removeBaby(*actor, cfg) && w.pendingBabies.size() < 512)
                     w.pendingBabies.push_back(uid(*actor));
                 else if (zombie(*actor) && actor->isAlive())
-                    w.track(uid(*actor));
+                {
+                    auto id = uid(*actor);
+                    if (!w.brains.contains(id)) fresh.push_back(id);
+                    w.track(id);
+                }
             }
+            // Changing ECS components can invalidate a borrowed region result.
+            for (auto id : fresh)
+                if (auto *actor = level.fetchEntity(ActorUniqueID{id}, false); actor && zombie(*actor))
+                    daylight(*actor, cfg.daylightBurning);
         }
         if (w.tick % 200 == 0)
             std::erase_if(w.stepPositions, [&](auto const &entry) {
