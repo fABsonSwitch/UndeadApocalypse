@@ -67,7 +67,6 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         z.write(visual/'textures/ua/base1633.png','resource_packs/ua_visuals/textures/entity/zombie/zombie.png')
         z.write(visual/'entity/zombie.entity.json','library/bundled.template')
         z.write(visual/'vanilla.template','library/vanilla.template')
-        z.write(visual/'vanilla.template','resource_packs/ua_visuals/entity/zombie.entity.json')
         if args.actions:
             with ZipFile(args.actions) as pack:
                 original=json.loads(pack.read('entity/dup.json'))['minecraft:client_entity']['description']

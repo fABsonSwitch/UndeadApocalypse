@@ -672,11 +672,11 @@ class Host
             if (!overworld(*a))
                 continue;
             auto &b = it->second;
-            if (privateAssets && cfg.publishSkinId && !b.profiled && b.skinAttempts < 5 && w.tick >= b.retrySkin)
+            if (privateAssets && cfg.animation != AnimationMode::Automatic && cfg.publishSkinId && !b.profiled && b.skinAttempts < 5 && w.tick >= b.retrySkin)
             {
                 int slot = appearanceSlot(key);
                 if (publish(*a, ActorDataIDs::SkinId, 0, slot) ||
-                    (cfg.animation != AnimationMode::Automatic && publish(*a, ActorDataIDs::Variant, 0, slot)))
+                    publish(*a, ActorDataIDs::Variant, 0, slot))
                 {
                     b.profiled = true;
                     std::string tag = "ua_skin_v1_" + std::to_string(slot);
@@ -799,7 +799,7 @@ class Host
             }
             if (managed && (w.state.director.active || member->second.variant == "demolition"))
                 obstacle(static_cast<Mob &>(*a), b, member->second);
-            if (privateAssets && cfg.publishSkinId && b.obstacle && !b.swinging)
+            if (privateAssets && cfg.animation != AnimationMode::Automatic && cfg.publishSkinId && b.obstacle && !b.swinging)
                 b.swinging = publish(*a, ActorDataIDs::MarkVariant, 0, 31701);
             ++paths;
             b.retry = w.tick + (b.failedPaths == 1 ? std::min(6u, cfg.pathDelay) : cfg.pathDelay);

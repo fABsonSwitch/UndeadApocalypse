@@ -21,7 +21,7 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             fs::rename(path, disabled);
         }
     };
-    if (cfg.enabled)
+    if (cfg.enabled && cfg.animation != AnimationMode::Automatic)
     {
         auto path = library / "vanilla.template";
         if (cfg.animation == AnimationMode::Bundled) path = library / "bundled.template";

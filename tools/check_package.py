@@ -53,7 +53,7 @@ with ZipFile(args.file) as z:
         assert not any(n.endswith(('.ogg','.png')) for n in names)
     else:
         rp='resource_packs/ua_visuals/'
-        assert read(rp+'entity/zombie.entity.json')==read('library/vanilla.template')
+        assert rp+'entity/zombie.entity.json' not in names
         assert z.read(rp+'textures/entity/zombie/zombie.png')==z.read(rp+'textures/ua/base1633.png')
         if args.awareness:
             with ZipFile(args.awareness) as jar:

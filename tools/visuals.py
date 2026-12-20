@@ -132,5 +132,5 @@ def generate(stage,root,emissive=True):
     save(root/'render_controllers/ua.render_controllers.json',dict(format_version='1.8.0',render_controllers=controllers))
     save(root/'manifest.json',dict(format_version=2,header=dict(name='Undead Apocalypse Bundled',
         description='Private zombie appearance and animation adapter',uuid='e73219a7-2b3b-45b0-8e4f-7ff851655299',
-        version=[0,1,2],min_engine_version=[1,26,60]),modules=[
-        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,2])]))
+        version=[0,1,3],min_engine_version=[1,26,60]),modules=[
+        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,3])]))

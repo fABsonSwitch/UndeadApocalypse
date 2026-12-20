@@ -34,7 +34,8 @@ int main(int argc, char **argv)
         for (int mode : {1, 2, 0})
         {
             CHECK(prepareResources(scratch, parseConfig(Json{{"animationMode", mode}})));
-            CHECK(fs::is_regular_file(active));
+            CHECK(fs::is_regular_file(active) == (mode != 0));
+            if (mode != 0)
             {
                 auto description = readFile(active).at("minecraft:client_entity").at("description");
                 CHECK(description.at("textures").size() == 3266);
@@ -97,7 +98,7 @@ int main(int argc, char **argv)
         skin["mode"] = mode;
         writeFile(library / (std::string(mode) + ".template"), j);
     }
-    CHECK(prepareResources(root, c) && fs::exists(entity) && fs::exists(audio));
+    CHECK(prepareResources(root, c) && !fs::exists(entity) && fs::exists(audio));
     c = parseConfig(Json{{"animationMode", 1}, {"emissiveEyes", false}, {"ambientPercent", 50}, {"volumePercent", 50}});
     CHECK(prepareResources(root, c));
     CHECK(readFile(entity)["minecraft:client_entity"]["description"]["mode"] == "bundled");
@@ -105,6 +106,8 @@ int main(int argc, char **argv)
     CHECK(readFile(audio)["sound_definitions"]["mob.zombie.say"]["sounds"][0]["volume"] == .25);
     c = parseConfig(Json{{"animationMode", 2}});
     CHECK(prepareResources(root, c) && readFile(entity)["minecraft:client_entity"]["description"]["mode"] == "vanilla");
+    CHECK(prepareResources(root, Config{}) && !fs::exists(entity));
+    CHECK(prepareResources(root, Config{}) && !fs::exists(entity));
     c.enabled = false;
     CHECK(prepareResources(root, c) && !fs::exists(entity) && !fs::exists(audio));
     fs::remove(file);

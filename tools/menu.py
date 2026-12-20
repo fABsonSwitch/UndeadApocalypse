@@ -21,7 +21,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Automatic (active pack)','Undead Apocalypse','Vanilla','Actions & Stuff 1.13 (local)'])],
-            description='Automatic uses standard animation channels. Actions requires the local template and active original pack.')
+            description='Automatic keeps the active renderer with one fallback texture and no custom eye layer. Actions requires the local template and active original pack.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':
