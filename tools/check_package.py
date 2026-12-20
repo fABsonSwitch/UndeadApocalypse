@@ -31,6 +31,8 @@ with ZipFile(args.file) as z:
     import hashlib
     assert hashlib.sha256(args.file.read_bytes()).hexdigest()==args.file.with_suffix('.zip.sha256').read_text().split()[0]
     assert read('BUILD.json')['version'] in args.file.name
+    assert read('BUILD.json')['version']=='v'+manifest['version']
+    assert manifest['version'].encode() in dll
     assert re.fullmatch('[a-f0-9]{40}',read('BUILD.json')['commit'])
     assert {'INSTALL.md','TESTING.md','PARITY.md'} <= names
     pe=int.from_bytes(dll[60:64],'little')
@@ -40,7 +42,7 @@ with ZipFile(args.file) as z:
     assert dll==Path('bin/UndeadApocalypse/UndeadApocalypse.dll').read_bytes()
     opts=[v for group in read('modmenu.json')['config']['files'][0]['sections'] for v in group['options']]
     cfg=read('default-config.json')
-    assert len(opts)==len(cfg) and cfg['animationMode']==0
+    assert len(opts)==len(cfg) and cfg['animationMode']==0 and cfg['vanillaSkins'] is True
     for opt in opts:
         val=cfg[opt['key']]
         if 'min' in opt:
@@ -54,11 +56,27 @@ with ZipFile(args.file) as z:
     if not args.source:
         assert not any(n.startswith(('resource_packs/ua_audio/','resource_packs/ua_visuals/','library/')) for n in names)
     assert 'resource_packs/ua_effects/particles/blood.json' in names
+    blood_path='resource_packs/ua_effects/textures/ua/bloodx64.png'
+    assert z.read(blood_path)[16:24]==b'\0\0\0@\0\0\0@'
+    for variant,extent in [('blood',1.0),('blood_small',.48)]:
+        fx=read('resource_packs/ua_effects/particles/'+variant+'.json')['particle_effect']
+        assert fx['description']['identifier']=='ua:'+variant
+        assert 'resource_packs/ua_effects/'+fx['description']['basic_render_parameters']['texture']+'.png'==blood_path
+        components=fx['components']
+        bb=components['minecraft:particle_appearance_billboard']
+        assert bb['size']==[extent,extent] and bb['facing_camera_mode']=='emitter_transform_xz'
+        assert bb['uv']['uv_size']==[64,64] and 'flipbook' not in bb['uv']
+        assert components['minecraft:particle_initial_speed']==0
+        assert components['minecraft:emitter_rate_instant']['num_particles']==1
     if not args.source:
-        assert not any(n.endswith(('.ogg','.png')) and n not in ('icon.png','resource_packs/ua_effects/pack_icon.png') for n in names)
+        from blood import public_mark
+        assert z.read(blood_path)==public_mark()
+        assert not any(n.endswith(('.ogg','.png')) and n not in ('icon.png','resource_packs/ua_effects/pack_icon.png',blood_path) for n in names)
     else:
         rp='resource_packs/ua_visuals/'
-        assert rp+'entity/zombie.entity.json' not in names
+        assert rp+'manifest.json' not in names and read(rp+'manifest.json.off')['header']['uuid']
+        assert z.read(rp+'pack_icon.png')==icon
+        assert not any(n.startswith(rp+'entity/') and n.endswith('.json') for n in names)
         assert z.read(rp+'textures/entity/zombie/zombie.png')==z.read(rp+'textures/ua/base1633.png')
         if args.awareness:
             with ZipFile(args.awareness) as jar:

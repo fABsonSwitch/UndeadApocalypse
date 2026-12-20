@@ -17,7 +17,7 @@ cmake -S . -B build-tests
 cmake --build build-tests --config Release
 ctest --test-dir build-tests -C Release --output-on-failure
 ./tools/build.ps1 -TaczSource 'C:/references/TACZ-Bedrock-1.2.0-beta.3.zip'
-python tools/check_package.py dist/UndeadApocalypse-0.1.0-dev-client-windows-x64.zip
+python tools/check_package.py dist/UndeadApocalypse-v0.1.0-dev.local-windows-x64.zip
 ```
 
 Set CMake UA_JSON_INCLUDE to the directory containing nlohmann/json.hpp 3.12.0 for the third suite testing checkpoints, validation and resource-mode switching. The native workflow demonstrates this. The public build extracts only SDK headers from the specified source archive and links a delay import from tools/tacz.def. The native DLL requires LeviLamina. The exact TACZ version is checked before listening to its events. With dumpbin on PATH, tools/check_imports.ps1 -Instance PATH compares the built DLL to an installed test instance without loading either DLL.
@@ -28,11 +28,13 @@ Install Pillow for reading UV and mask coverage. Run from the repository root af
 
 ```powershell
 python tools/import_tzp.py 'C:/references/TZP_1.20.1_2.7.zip'
-python tools/package.py --private
-python tools/check_package.py local/UndeadApocalypse-0.1.0-personal-client-windows-x64.zip --source 'C:/references/TZP_1.20.1_2.7.zip'
+$un='C:/references/UndeadNights-3.0.0-Fabric-mc26.4.jar'
+$za='C:/references/zombieawareness-neoforge-1.21.0-1.13.2.jar'
+python tools/package.py --private --undead $un --awareness $za
+python tools/check_package.py local/UndeadApocalypse-v0.1.0-dev.local-personal-windows-x64.zip --undead $un --awareness $za --source 'C:/references/TZP_1.20.1_2.7.zip'
 ```
 
-The importer preserves source PNGs and OGG data. Only original geometry, animation code and metadata generation are versioned. The asset-free build will not activate the private presentation options. Use Python tools/audit.py with the reference directory and JDK 27 javap on PATH to regenerate the field inventory.
+Use Vanilla Skins defaults to on. Custom skins are deferred. The importer preserves source PNGs and OGG data. Only original geometry, animation code and metadata generation are versioned. The asset-free build will not activate the private presentation options. Use Python tools/audit.py with the reference directory and JDK 27 javap on PATH to regenerate the field inventory.
 
 ## Changes since 16c5f13
 

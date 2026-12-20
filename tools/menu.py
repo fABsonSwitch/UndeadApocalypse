@@ -18,6 +18,14 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(min=int(limits[0]), max=int(limits[1]), step=1)
     if section in ('Appearance','Audio') and key!='publishSkinId':
         opt['description']='Requires a game restart and locally imported Tissou assets.'
+    if key=='vanillaSkins':
+        opt.update(label='Use Vanilla Skins',description='Restart the game. Leaves mob textures and animations to Minecraft and your active packs. Audio and blood stay independent.')
+    if key=='hordeSound':
+        opt.update(description='Play the local Undead Nights scream independently of Tissou voices. Restart after enabling.')
+    if key=='hordeVolumePercent':
+        opt.update(description='Relative to the original scream. 115 means 15% louder. Applies live.')
+    if key=='standingSight':
+        opt.update(description='Ordinary zombie range for an exposed, stationary player. Movement extends it up to Sight radius.')
     if key=='applyPreset':
         opt=dict(key=key,label='Apply budget preset',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Custom','Maximum performance','Balanced','High quality','Extreme horde'])],
@@ -32,7 +40,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
-            dict(value=i,label=v) for i,v in enumerate(['Automatic (active pack)','Undead Apocalypse','Vanilla','Actions & Stuff 1.13 (local)','Texture only'])],
+            dict(value=i,label=v) for i,v in enumerate(['Automatic (Tissou)','Undead Apocalypse','Vanilla motions + Tissou','Actions & Stuff 1.13 (local)','Texture only'])],
             description='Automatic uses compact Tissou variants. Texture only preserves the active renderer. Actions requires the local template and active original pack.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'

@@ -37,7 +37,7 @@ int main(int argc, char **argv)
         auto active = scratch / "resource_packs/ua_visuals/entity/zombie.entity.json";
         for (int mode : {1, 2, 0, 4, 0})
         {
-            CHECK(prepareResources(scratch, parseConfig(Json{{"animationMode", mode}})));
+            CHECK(prepareResources(scratch, parseConfig(Json{{"vanillaSkins",false},{"animationMode", mode}})));
             CHECK(fs::is_regular_file(active) == (mode != 4));
             CHECK(fs::is_regular_file(active.parent_path() / "husk.entity.json") == (mode == 0));
             CHECK(fs::is_regular_file(active.parent_path() / "drowned.entity.json") == (mode == 0));
@@ -53,12 +53,12 @@ int main(int argc, char **argv)
             return readFile(active)["minecraft:client_entity"]["description"]["render_controllers"][0].get<std::string>();
         };
         CHECK(getPass() == "controller.render.ua.compact.lit");
-        CHECK(prepareResources(scratch, parseConfig(Json{{"emissiveEyes",false}})));
+        CHECK(prepareResources(scratch, parseConfig(Json{{"vanillaSkins",false},{"emissiveEyes",false}})));
         CHECK(getPass() == "controller.render.ua.compact.base");
         fs::remove(dest / "zombie_lit5.png");
-        CHECK(prepareResources(scratch, Config{}) && getPass() == "controller.render.ua.compact.base");
+        CHECK(prepareResources(scratch, parseConfig(Json{{"vanillaSkins",false}})) && getPass() == "controller.render.ua.compact.base");
         fs::remove(dest / "zombie_base5.png");
-        CHECK(prepareResources(scratch, Config{}) && !fs::exists(active));
+        CHECK(prepareResources(scratch, parseConfig(Json{{"vanillaSkins",false}})) && !fs::exists(active));
         auto sounds = readFile(scratch / "resource_packs/ua_audio/sounds/sound_definitions.json");
         CHECK(sounds.at("sound_definitions").at("mob.zombie.say").at("sounds").size() == 195);
         std::cout << "Private template round trip passed\n";
@@ -99,6 +99,17 @@ int main(int argc, char **argv)
     CHECK(oldMember.ammo == -2 && oldMember.cooldown == 5);
     CHECK(restored.speed.checkedDay == 21 && restored.speed.partialDays == 4 &&
           restored.speed.bonusPercent == 5 && restored.speed.playerSeen);
+    auto second = World::decode("a",w.encode("a"));
+    second.members.clear();
+    CHECK(!w.members.empty());
+    CHECK(w.director.announced() && restored.director.announced());
+    while (second.director.remaining) CHECK(!second.director.spawned(c));
+    auto paused = World::decode("a",second.encode("a"));
+    CHECK(paused.director.wait==c.waveDelay && !paused.director.remaining);
+    CHECK(!paused.director.update(253000,1,true,c));
+    CHECK(paused.director.wait==c.waveDelay-1);
+    paused.director.history.lastStartedDay=20;
+    CHECK(World::decode("a",paused.encode("a")).director.nextNight(c)==30);
     auto legacy = readFile(file);
     legacy.erase("speed");
     CHECK(World::decode("a",legacy).speed.checkedDay == 0);
@@ -116,7 +127,16 @@ int main(int argc, char **argv)
     Json sound;
     for (auto key : {"mob.zombie.say", "mob.zombie.hurt", "mob.zombie.death"})
         sound["sound_definitions"][key]["sounds"] = Json::array({Json{{"volume", 1}}});
+    sound["sound_definitions"]["ua.horde"] = Json::object();
     writeFile(library / "audio.template", sound);
+    auto manifest = root / "resource_packs/ua_visuals/manifest.json";
+    writeFile(manifest, Json::object());
+    CHECK(c.vanillaSkins && prepareResources(root, c) && !fs::exists(manifest));
+    CHECK(fs::exists(manifest.string()+".off"));
+    c.tissouAudio = false;
+    CHECK(prepareResources(root,c));
+    CHECK(readFile(audio)["sound_definitions"].size()==1 && readFile(audio)["sound_definitions"].contains("ua.horde"));
+    c.tissouAudio = true;
     for (auto mode : {"vanilla", "bundled"})
     {
         Json j;
@@ -126,15 +146,16 @@ int main(int argc, char **argv)
         writeFile(library / (std::string(mode) + ".template"), j);
     }
     CHECK(prepareResources(root, c) && !fs::exists(entity) && fs::exists(audio));
-    c = parseConfig(Json{{"animationMode", 1}, {"emissiveEyes", false}, {"ambientPercent", 50}, {"volumePercent", 50}});
-    CHECK(prepareResources(root, c));
+    c = parseConfig(Json{{"vanillaSkins",false},{"animationMode", 1}, {"emissiveEyes", false}, {"ambientPercent", 50}, {"volumePercent", 50}});
+    CHECK(prepareResources(root, c) && fs::exists(manifest));
     CHECK(readFile(entity)["minecraft:client_entity"]["description"]["mode"] == "bundled");
     CHECK(readFile(entity)["minecraft:client_entity"]["description"]["render_controllers"].size() == 1);
     CHECK(readFile(audio)["sound_definitions"]["mob.zombie.say"]["sounds"][0]["volume"] == .25);
-    c = parseConfig(Json{{"animationMode", 2}});
+    c = parseConfig(Json{{"vanillaSkins",false},{"animationMode", 2}});
     CHECK(prepareResources(root, c) && readFile(entity)["minecraft:client_entity"]["description"]["mode"] == "vanilla");
     CHECK(prepareResources(root, Config{}) && !fs::exists(entity));
     CHECK(prepareResources(root, Config{}) && !fs::exists(entity));
+    CHECK(!fs::exists(manifest));
     c.enabled = false;
     CHECK(prepareResources(root, c) && !fs::exists(entity) && !fs::exists(audio));
     fs::remove(file);

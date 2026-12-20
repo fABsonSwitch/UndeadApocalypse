@@ -48,32 +48,99 @@ inline float awarenessScale(uint64_t day, Config const &cfg)
     return 1.f - (1.f - cfg.awarenessStartPercent / 100.f) * (1.f - progress);
 }
 
+// Bedrock and Java disagree on the mining time of some blocks. Only known,
+// non-inventory, vanilla materials can enter the Java break goal.
+inline unsigned hardnessTicks(float hardness, unsigned tier)
+{
+    float limit = tier == 1 ? .6f : tier == 2 ? 3.f : 20.f;
+    if (!(hardness > 0 && hardness <= limit)) return 0;
+    return std::max(1u, unsigned(std::lround(hardness * 30.f)));
+}
+
 inline unsigned demolitionTicks(std::string_view name, unsigned tier)
 {
-    // Java defaultDestroyTime * 1.5 / 0.05. Unknown blocks stay protected.
-    if (name == "minecraft:pointed_dripstone") return 1;
-    if (name == "minecraft:dirt" || name == "minecraft:sand" || name == "minecraft:red_sand") return 15;
-    if (name == "minecraft:grass_block" || name == "minecraft:gravel") return 18;
-    if (tier >= 2)
-    {
-        if (name == "minecraft:stone" || name == "minecraft:stone_bricks" || name == "minecraft:granite" ||
-            name == "minecraft:diorite" || name == "minecraft:andesite") return 45;
-        if (name == "minecraft:deepslate") return 90;
-        if (name.substr(0,10) == "minecraft:" && name.size() >= 7 && name.substr(name.size()-7) == "_planks")
-            return 60;
-        if (name == "minecraft:cobblestone" || name == "minecraft:bricks" ||
-            name == "minecraft:oak_planks" || name == "minecraft:birch_planks" ||
-            name == "minecraft:spruce_planks") return 60;
-    }
-    if (tier >= 3 && name == "minecraft:deepslate_bricks") return 105;
+    if (!name.starts_with("minecraft:")) return 0;
+    name.remove_prefix(10);
+    if (name == "pointed_dripstone") return 1;
+    if (name == "dirt" || name == "coarse_dirt" || name == "sand" || name == "red_sand" ||
+        name == "packed_mud" || name == "mud") return hardnessTicks(.5f,tier);
+    if (name == "grass" || name == "grass_block" || name == "gravel" || name == "clay" ||
+        name == "farmland" || name == "grass_path" || name == "sponge") return hardnessTicks(.6f,tier);
+    if (name == "netherrack") return hardnessTicks(.4f,tier);
+    if (name == "sandstone" || name == "red_sandstone" || name.ends_with("_wool") ||
+        name == "wool" || name.ends_with("_terracotta")) return hardnessTicks(name.ends_with("_terracotta") ? 1.25f : .8f,tier);
+    if (name == "stone" || name == "stone_bricks" || name == "stonebrick" || name == "granite" ||
+        name == "diorite" || name == "andesite" || name == "tuff" || name == "blackstone" ||
+        name == "mossy_stone_bricks" || name == "cracked_stone_bricks") return hardnessTicks(1.5f,tier);
+    if (name == "cobblestone" || name == "mossy_cobblestone" || name == "bricks" ||
+        name == "brick_block" || name == "planks" || name == "log" || name.ends_with("_log") ||
+        name.ends_with("_wood") || name.ends_with("_planks") || name.ends_with("_fence") ||
+        name.ends_with("_fence_gate") || name == "nether_brick") return hardnessTicks(2.f,tier);
+    if (name == "deepslate" || name.ends_with("_concrete")) return hardnessTicks(name=="deepslate" ? 3.f : 1.8f,tier);
+    if (name.starts_with("deepslate_") && !name.ends_with("_ore")) return hardnessTicks(3.5f,tier);
+    if (name == "cobbled_deepslate" || name == "polished_deepslate") return hardnessTicks(3.5f,tier);
+    if (name == "iron_bars" || name == "iron_block" || name == "copper_block") return hardnessTicks(5.f,tier);
     return 0;
 }
 
-inline unsigned ordinarySight(bool sneaking, const Config &cfg)
+inline bool breachReady(uint64_t since, uint64_t tick, unsigned duration, float distance2, bool sameGoal)
+{
+    return sameGoal && duration && distance2 <= 9 && tick >= since && tick-since >= duration;
+}
+
+inline float screamVolume(const Config &cfg)
+{
+    return cfg.enabled && cfg.hordeSound ? 4.f*(cfg.hordeVolumePercent/100.f)*(cfg.volumePercent/100.f) : 0.f;
+}
+
+inline bool quietStep(bool sneaking, bool wool, const Config &cfg)
+{
+    return (cfg.crouchStealth && sneaking) || (cfg.woolStealth && wool);
+}
+
+inline unsigned ordinarySight(bool sneaking, const Config &cfg, bool moving = false)
 {
     if (sneaking && cfg.crouchStealth) return cfg.contactRadius;
-    return std::max(cfg.contactRadius, cfg.standingSight);
+    auto radius = std::max(cfg.contactRadius, cfg.standingSight);
+    return moving ? std::max(radius,std::min(cfg.sightRadius, radius + radius / 2)) : radius;
 }
+
+inline bool canStack(Point feet, Point goal, bool blocked, bool headroom, bool breaking)
+{
+    float x = feet.x - goal.x, z = feet.z - goal.z;
+    return !breaking && headroom && (blocked || (goal.y > feet.y + .5f && x*x + z*z < 6.25f));
+}
+inline bool supportsClimb(int64_t climber, float y, int64_t support, float base)
+{
+    // Keep the lower mob grounded. Break ties deterministically on level ground.
+    return climber != support && y >= base && y - base <= 2.15f && (y - base > .05f || climber > support);
+}
+
+struct PlayerTrace
+{
+    int health = -1;
+    uint64_t bleedAt = 0;
+    bool grounded = true, initialized = false;
+    bool injury(int now, int maximum, uint64_t tick)
+    {
+        bool hit = health >= 0 && now < health;
+        health = now;
+        bool low = now > 0 && now * 5 < maximum * 3;
+        if (low && tick >= bleedAt)
+        {
+            bleedAt = tick + 600;
+            return true;
+        }
+        return hit;
+    }
+    bool landed(bool onGround)
+    {
+        bool landing = initialized && onGround && !grounded;
+        initialized = true;
+        grounded = onGround;
+        return landing;
+    }
+};
 
 struct Signal
 {
@@ -88,13 +155,17 @@ struct Memory
     Point goal{};
     uint64_t expires = 0, seen = 0;
     float priority = 0;
+    Cause cause = Cause::Group;
     bool remember(const Signal &s, uint64_t tick, uint32_t duration)
     {
-        if (tick < expires && (s.born < seen || (s.born == seen && s.priority <= priority) ||
-                              (s.priority < priority && s.born - seen < 20)))
+        if (tick >= s.expires || tick < s.born || s.born < seen ||
+            (s.born == seen && s.priority <= priority) ||
+            (tick < expires && s.priority < priority && s.born - seen < 20))
             return false;
         goal = s.pos;
-        expires = tick + duration;
+        cause = s.type;
+        expires = s.type == Cause::Blood || s.type == Cause::Scent ?
+            std::min(tick + duration,s.expires) : tick + duration;
         seen = s.born;
         priority = s.priority;
         return true;
@@ -156,8 +227,16 @@ class Field
             for (auto id : ids)
             {
                 auto &a = ring[id];
-                if (a.type == s.type && a.source == s.source && s.born <= a.born + 6 && a.pos.distance2(s.pos) <= 9)
+                if (a.type == s.type && a.source == s.source && s.born < a.expires &&
+                    (s.type == Cause::Blood || s.born <= a.born + 6) && a.pos.distance2(s.pos) <= 9)
                 {
+                    if (s.type == Cause::Blood)
+                    {
+                        // Refresh a nearby blood node at its original location.
+                        s.pos = a.pos;
+                        s.radius = std::max(s.radius, a.radius);
+                        if (s.born < a.born + 20) s.radius = std::min(160.f,s.radius * 1.1f);
+                    }
                     a = s;
                     return;
                 }
@@ -185,7 +264,19 @@ class Field
         for (size_t i = 0; i < capacity; ++i)
             if (ring[i].type == type) erase(i);
     }
-    std::optional<Signal> best(Point p, uint64_t tick) const
+    template<class Exposed> void rain(uint64_t tick, Exposed exposed)
+    {
+        for (auto &signal : ring)
+            if (signal.expires > tick && (signal.type==Cause::Blood || signal.type==Cause::Scent) && exposed(signal.pos))
+                signal.expires -= std::min<uint64_t>(40,signal.expires-tick);
+    }
+    void prune(uint64_t tick)
+    {
+        for (size_t i = 0; i < capacity; ++i)
+            if (ring[i].expires && ring[i].expires <= tick) erase(i);
+    }
+    std::optional<Signal> best(Point p, uint64_t tick, uint64_t since = 0, float minDistance2 = 0,
+                               bool ignoreMuffled = false) const
     {
         float score = 0;
         std::optional<Signal> result;
@@ -200,10 +291,15 @@ class Field
                     auto &s = ring[id];
                     if (tick >= s.expires || tick < s.born)
                         continue;
-                    float d = p.distance2(s.pos) / (s.radius * s.radius);
+                    if (s.born < since || (ignoreMuffled && (s.type==Cause::Steps || s.type==Cause::Break || s.type==Cause::Jump))) continue;
+                    float distance = p.distance2(s.pos);
+                    if (distance < minDistance2) continue;
+                    float age = float(s.expires - tick) / float(s.expires - s.born);
+                    float r = s.radius * (s.type==Cause::Blood || s.type==Cause::Scent ? age : 1.f);
+                    float d = distance / (r*r);
                     if (d >= 1)
                         continue;
-                    float value = s.priority * (1 - d) * float(s.expires - tick) / float(s.expires - s.born);
+                    float value = s.priority * (1 - d) * age;
                     if (value > score)
                     {
                         score = value;

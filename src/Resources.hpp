@@ -3,13 +3,10 @@
 
 namespace undead
 {
-// The private pack contains inactive source templates. Only the two generated
-// files below are ever changed, and only inside this mod's own pack folders.
+// Disable the entire visual pack, including textures at vanilla paths.
 inline bool prepareResources(fs::path root, Config const &cfg)
 {
     auto library = root / "library";
-    if (!fs::is_regular_file(library / "audio.template"))
-        return false;
     auto folder = root / "resource_packs";
     auto entity = folder / "ua_visuals" / "entity" / "zombie.entity.json";
     auto audio = folder / "ua_audio" / "sounds" / "sound_definitions.json";
@@ -21,19 +18,22 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             fs::rename(path, disabled);
         }
     };
+    bool visuals = cfg.enabled && !cfg.vanillaSkins && fs::is_regular_file(library / "audio.template");
+    auto manifest = folder / "ua_visuals" / "manifest.json";
+    if (!visuals) park(manifest);
     for (auto name : {"zombie.texture_set.json", "husk.texture_set.json"})
     {
         auto path = folder / "ua_visuals" / "textures" / "entity" / "zombie" / name;
         auto disabled = path;
         disabled += ".off";
-        if (!cfg.enabled || !cfg.emissive) park(path);
+        if (!visuals || !cfg.emissive) park(path);
         else if (!fs::exists(path) && fs::is_regular_file(disabled)) fs::rename(disabled, path);
     }
     for (std::string mob : {"zombie", "husk", "drowned"})
     {
         auto compact = library / (mob + ".compact.template");
         auto target = entity.parent_path() / (mob + ".entity.json");
-        if (cfg.enabled && cfg.animation == AnimationMode::Automatic && fs::is_regular_file(compact))
+        if (visuals && cfg.animation == AnimationMode::Automatic && fs::is_regular_file(compact))
         {
             auto client = readFile(compact);
             auto &spec = client.at("minecraft:client_entity").at("description");
@@ -61,11 +61,11 @@ inline bool prepareResources(fs::path root, Config const &cfg)
                                                                    : "controller.render.ua.compact.base"});
             writeFile(target, client);
         }
-        else if (mob != "zombie" || !cfg.enabled || cfg.animation == AnimationMode::TextureOnly ||
+        else if (mob != "zombie" || !visuals || cfg.animation == AnimationMode::TextureOnly ||
                  cfg.animation == AnimationMode::Automatic)
             park(target);
     }
-    if (cfg.enabled && cfg.animation != AnimationMode::Automatic && cfg.animation != AnimationMode::TextureOnly)
+    if (visuals && cfg.animation != AnimationMode::Automatic && cfg.animation != AnimationMode::TextureOnly)
     {
         auto path = library / "vanilla.template";
         if (cfg.animation == AnimationMode::Bundled) path = library / "bundled.template";
@@ -79,7 +79,13 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             spec["render_controllers"] = Json::array({"controller.render.ua.base"});
         writeFile(entity, client);
     }
-    if (cfg.enabled && cfg.tissouAudio)
+    auto parked = manifest;
+    parked += ".off";
+    if (visuals && !fs::exists(manifest) && fs::is_regular_file(parked))
+        fs::rename(parked,manifest);
+    if (!fs::is_regular_file(library / "audio.template"))
+        return false;
+    if (cfg.enabled && (cfg.tissouAudio || cfg.hordeSound))
     {
         auto sound = readFile(library / "audio.template");
         auto &defs = sound.at("sound_definitions");
@@ -87,9 +93,17 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             for (auto &row : defs.at(event).at("sounds"))
                 row["volume"] = cfg.volumePercent * percent / 10000.f;
         };
-        volume("mob.zombie.say", cfg.ambientPercent);
-        volume("mob.zombie.hurt", cfg.hurtPercent);
-        volume("mob.zombie.death", cfg.deathPercent);
+        if (cfg.tissouAudio)
+        {
+            volume("mob.zombie.say", cfg.ambientPercent);
+            volume("mob.zombie.hurt", cfg.hurtPercent);
+            volume("mob.zombie.death", cfg.deathPercent);
+        }
+        else
+        {
+            auto horde = defs.at("ua.horde");
+            defs = Json{{"ua.horde",horde}};
+        }
         writeFile(audio, sound);
     }
     else

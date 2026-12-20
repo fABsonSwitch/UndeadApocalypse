@@ -20,7 +20,7 @@ struct SpeedScale
         bool changed = livingPlayer && !playerSeen && !c.countWorldDays;
         playerSeen |= livingPlayer;
         auto day = time / 24000 + 1;
-        if (time % 24000 < 11500 || day == checkedDay)
+        if (time % 24000 < 11500 || day <= checkedDay)
             return changed;
         auto elapsed = checkedDay && day > checkedDay ? day - checkedDay : 1;
         checkedDay = day;
@@ -127,14 +127,27 @@ struct Director
     uint32_t wave = 0, remaining = 0, size = 0;
     bool random = false;
     uint64_t lastWindow = 0, warned = 0;
-    uint32_t successes = 0, attempts = 0;
+    uint32_t successes = 0, attempts = 0, stalled = 0, wait = 0;
+    bool announced() const { return successes != 0; }
+    void stop()
+    {
+        active = false;
+        remaining = stalled = wait = 0;
+    }
+    bool watchDelivery(bool delivered)
+    {
+        if (!active || !remaining || delivered) stalled = 0;
+        else if (++stalled >= 2400) { stop(); return true; }
+        return false;
+    }
     void launch(bool single, uint64_t until, const Config &c)
     {
         active = true;
         random = single;
         start = next = latest;
         end = until;
-        wave = remaining = successes = attempts = 0;
+        wave = remaining = successes = attempts = stalled = wait = 0;
+        if (single) lastWindow = std::max(lastWindow, latest / 24000 * 2 + 1 + (latest % 24000 >= 12000));
         queueWave(c);
     }
     void queueWave(const Config &c)
@@ -161,7 +174,7 @@ struct Director
         bool changed = false;
         if (active && (time < latest || time >= end || !c.enabled || !c.hordes))
         {
-            active = false;
+            stop();
             changed = true;
         }
         latest = time;
@@ -189,7 +202,13 @@ struct Director
             }
             return true;
         }
-        if (!random && !remaining && time >= next && wave < c.waves)
+        if (!remaining && (random || wave >= c.waves))
+        {
+            stop();
+            return true;
+        }
+        if (!remaining && wait > 0) --wait;
+        if (!random && !remaining && (!wait || time >= next) && wave < c.waves)
         {
             queueWave(c);
             changed = true;
@@ -200,18 +219,29 @@ struct Director
     {
         return active && live < c.activeCap ? std::min({remaining, c.spawnPerTick, c.activeCap - live}) : 0;
     }
-    void spawned(const Config &c)
+    bool spawned(const Config &c)
     {
         if (!active || !remaining)
             throw std::logic_error("no pending wave");
+        bool first = !announced();
         ++successes;
         if (!--remaining)
         {
+            wait = c.waveDelay;
             next = latest + c.waveDelay;
-            if (random) active = false;
+            if (random || wave >= c.waves) stop();
         }
+        return first;
     }
 };
+
+inline bool safeFloor(std::string_view name, bool full, bool dry, bool exposed, bool surfacePlayer)
+{
+    return full && dry && (!surfacePlayer || exposed) && !name.ends_with("leaves") &&
+           name != "minecraft:magma" && name != "minecraft:magma_block" &&
+           name != "minecraft:cactus" && name != "minecraft:powder_snow" && name != "minecraft:campfire" &&
+           name != "minecraft:soul_campfire" && name != "minecraft:lava";
+}
 
 inline Point candidate(Point center, uint64_t seed, const Config &c)
 {

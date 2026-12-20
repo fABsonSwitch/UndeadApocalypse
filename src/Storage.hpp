@@ -112,6 +112,8 @@ struct World
         j["warned"] = d.warned;
         j["successes"] = d.successes;
         j["attempts"] = d.attempts;
+        j["stalled"] = d.stalled;
+        j["wait"] = d.wait;
         j["speed"] = {{"day",speed.checkedDay},{"partial",speed.partialDays},
                       {"bonus",speed.bonusPercent},{"seen",speed.playerSeen}};
         if (d.history.lastStartedDay)
@@ -142,11 +144,14 @@ struct World
         d.warned = j.value("warned", uint64_t{});
         d.successes = j.value("successes", 0u);
         d.attempts = j.value("attempts", 0u);
+        d.stalled = j.value("stalled", 0u);
         j.at("active").get_to(d.active);
         j.at("start").get_to(d.start);
         j.at("end").get_to(d.end);
         j.at("next").get_to(d.next);
         j.at("latest").get_to(d.latest);
+        d.wait = j.value("wait", uint32_t(std::min<uint64_t>(12000,d.next>d.latest ? d.next-d.latest : 0)));
+        if (d.wait>12000 || d.stalled>=2400) throw std::invalid_argument("Invalid wave timer");
         j.at("wave").get_to(d.wave);
         j.at("remaining").get_to(d.remaining);
         j.at("size").get_to(d.size);
@@ -156,7 +161,7 @@ struct World
                 throw std::invalid_argument("Invalid demolition state");
         if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > 500 ||
             (d.active &&
-             (d.end <= d.start || (!d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay != d.start / 24000)))))
+             (d.end <= d.start || (!d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay < d.start / 24000)))))
             throw std::invalid_argument("Damaged wave checkpoint");
         return w;
     }

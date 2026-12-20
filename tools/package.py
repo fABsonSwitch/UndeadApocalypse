@@ -14,8 +14,8 @@ parser.add_argument('--actions',type=Path,help='Personal Actions & Stuff 1.13 re
 parser.add_argument('--awareness',type=Path,help='Local Zombie Awareness JAR with original blood texture')
 args=parser.parse_args()
 private=args.private
-if private and not args.undead:
-    parser.error('Personal package requires --undead <Undead Nights JAR>')
+if private and not (args.undead and args.awareness):
+    parser.error('Personal package requires --undead and --awareness JARs')
 src=Path('bin/UndeadApocalypse')
 manifest=json.loads((src/'manifest.json').read_text())
 assert manifest['name']=='UndeadApocalypse' and manifest['platform']=='client'
@@ -23,8 +23,14 @@ assert manifest['entry']=='UndeadApocalypse.dll'
 menu=Path('build/menu')
 out=Path('local' if private else 'dist')/f"UndeadApocalypse-{manifest['version']}-{'personal' if private else 'dev'}-client-windows-x64.zip"
 commit = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-number = os.getenv('GITHUB_RUN_NUMBER', commit[:10])
-version = f"v{manifest['version']}-dev.{number}"
+version = 'v'+manifest['version']
+assert version.startswith('v0.1.0-dev.')
+if 'GITHUB_RUN_NUMBER' in os.environ:
+    assert version == 'v0.1.0-dev.' + os.environ['GITHUB_RUN_NUMBER']
+if private and version != 'v0.1.0-dev.local':
+    public=json.loads((src/'BUILD.json').read_bytes()) if (src/'BUILD.json').exists() else None
+    if public:
+        assert public['commit']==commit and public['version']==version
 suffix = '-personal' if private else ''
 out = out.with_name(f'UndeadApocalypse-{version}{suffix}-windows-x64.zip')
 out.parent.mkdir(exist_ok=True)
@@ -51,24 +57,16 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     if private and args.awareness:
         with ZipFile(args.awareness) as jar:
             blood=jar.read('assets/zombieawareness/textures/entities/bloodx64.png')
-        z.writestr(effects+'textures/ua/bloodx64.png',blood)
-        effect=particle['particle_effect']
-        effect['description']['basic_render_parameters']={'material':'particles_blend','texture':'textures/ua/bloodx64'}
-        components=effect['components']
-        components['minecraft:emitter_rate_instant']['num_particles']=1
-        components.pop('minecraft:emitter_shape_disc')
-        components['minecraft:particle_appearance_tinting']={'color':[1,1,1,1]}
-        components['minecraft:particle_lifetime_expression']={'max_lifetime':1.0}
-        components['minecraft:particle_appearance_billboard'].update(
-            size=[.95,.95],uv=dict(texture_width=64,texture_height=64,uv=[0,0],uv_size=[64,64]))
+    else:
+        from blood import public_mark
+        blood=public_mark()
+    z.writestr(effects+'textures/ua/bloodx64.png',blood)
     z.writestr(effects+'particles/blood.json',json.dumps(particle))
-    if private and args.awareness:
-        for step in range(1,10):
-            fraction=step/10
-            effect['description']['identifier']='ua:blood_'+str(step)
-            components['minecraft:particle_appearance_tinting']['color']=[1,1,1,fraction]
-            components['minecraft:particle_appearance_billboard']['size']=[.7+.25*fraction]*2
-            z.writestr(effects+f'particles/blood_{step}.json',json.dumps(particle))
+    # Narrow surfaces use a separate footprint, never a temporal animation.
+    effect=particle['particle_effect']
+    effect['description']['identifier']='ua:blood_small'
+    effect['components']['minecraft:particle_appearance_billboard']['size']=[.48,.48]
+    z.writestr(effects+'particles/blood_small.json',json.dumps(particle))
     if private:
         stage=Path('local/tzp')
         visual=Path('local/visuals')
@@ -108,6 +106,8 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
                     if name=='sounds/sound_definitions.json':
                         z.writestr('resource_packs/'+pack+'/'+name,json.dumps(definitions))
                     else:
+                        if pack=='ua_visuals' and name=='manifest.json':
+                            name+='.off'
                         z.write(file,'resource_packs/'+pack+'/'+name)
 with ZipFile(out) as z:
     assert z.testzip() is None
