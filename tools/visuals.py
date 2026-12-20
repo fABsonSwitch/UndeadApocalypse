@@ -109,7 +109,7 @@ def generate(stage,root,emissive=True):
         controllers['controller.render.ua.'+kind]=dict(
             arrays=dict(textures={'Array.ua_'+kind:array}),
             geometry='Geometry.default',materials=[{'*':'Material.'+kind}],
-            textures=['Array.ua_'+kind+'[math.clamp(query.skin_id, 0, 1633)]'])
+            textures=['Array.ua_'+kind+'[math.clamp(query.skin_id > 0 ? query.skin_id : query.variant, 0, 1633)]'])
     animations=motion()
     aliases={k.rsplit('.',1)[1]:k for k in animations['animations']}
     desc=dict(identifier='minecraft:zombie',geometry=dict(default='geometry.ua.zombie'),

@@ -27,7 +27,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='publishSkinId':
         opt['description']='Host publishes a stable skin number if the zombie supports it. Required by private visual modes.'
     if key=='daylightBurning':
-        opt['description']='When off, managed zombies can be extinguished outdoors even after other sources of ignition.'
+        opt['description']='When off, tracked vanilla zombies lose their daylight ignition component.'
     groups.setdefault(section, []).append(opt)
 adapter = {'config': {'files': [dict(path='config/config.json', title='Host settings',
     sections=[dict(title=k, options=v) for k,v in groups.items()])]}}

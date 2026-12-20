@@ -20,6 +20,7 @@
 #include <ll/api/mod/RegisterHelper.h>
 #include <mc/deps/vanilla_components/ActorDataDirtyFlagsComponent.h>
 #include <mc/entity/components/SynchedActorDataComponent.h>
+#include <mc/entity/components/BurnsInDaylightComponent.h>
 #include <mc/entity/components_json_legacy/NavigationComponent.h>
 #include <mc/server/commands/CommandOrigin.h>
 #include <mc/server/commands/CommandOutput.h>
@@ -73,6 +74,30 @@ bool overworld(Actor &a)
 bool zombie(Actor &a)
 {
     return a.getTypeName() == "minecraft:zombie";
+}
+
+// Suppress the daylight source itself. Fire from lava, weapons and blocks
+// remains under vanilla control. Only restore components removed by this mod.
+void daylight(Actor &actor, bool burns)
+{
+    auto &context = actor.getEntityContext();
+    constexpr auto marker = "ua_daylight_protected";
+    if (!burns && context.hasComponent<BurnsInDaylightComponent>())
+    {
+        if (actor.hasTag(marker) || actor.addTag(marker))
+        {
+            context.removeComponent<BurnsInDaylightComponent>();
+            if (actor.isOnFire() && actor.getLevel().getTime() % 24000 < 12000 &&
+                actor.getDimensionBlockSource().canSeeSky(actor.getFeetBlockPos()))
+                actor.stopFire();
+        }
+    }
+    else if (burns && actor.hasTag(marker))
+    {
+        if (!context.hasComponent<BurnsInDaylightComponent>())
+            context.getOrAddComponent<BurnsInDaylightComponent>().mProtectionSlot = SharedTypes::Legacy::EquipmentSlot::Head;
+        actor.removeTag(marker);
+    }
 }
 
 // Use only existing, type-checked integer metadata. Never allocate a new
@@ -464,7 +489,8 @@ class Host
             if (privateAssets && cfg.publishSkinId && !b.profiled)
             {
                 int slot = appearanceSlot(key);
-                if (publish(*a, ActorDataIDs::SkinId, 0, slot))
+                if (publish(*a, ActorDataIDs::SkinId, 0, slot) ||
+                    (cfg.animation != AnimationMode::Automatic && publish(*a, ActorDataIDs::Variant, 0, slot)))
                 {
                     std::string tag = "ua_skin_v1_" + std::to_string(slot);
                     if (!a->hasTag(tag))
@@ -480,9 +506,7 @@ class Host
                 publish(*a, ActorDataIDs::MarkVariant, 31701, 0);
                 b.swinging = false;
             }
-            if (managed && !cfg.daylightBurning && a->isOnFire() && level.getTime() % 24000 < 12000 &&
-                !a->isInWater() && a->getDimensionBlockSource().canSeeSky(a->getFeetBlockPos()))
-                a->stopFire();
+            daylight(*a, cfg.daylightBurning);
             if (w.tick < b.retry || paths >= cfg.pathBudget)
                 continue;
             auto p = point(a->getFeetPos());
@@ -624,13 +648,30 @@ class Host
             }
         }
         if (!cfg.enabled)
+        {
+            if (w.tick % 40 == 0)
+                for (auto &[id, brain] : w.brains)
+                    if (auto *a = level.fetchEntity(ActorUniqueID{id}, false); a && zombie(*a) && overworld(*a))
+                        daylight(*a, true);
             return;
+        }
         std::vector<Player *> players;
         level.forEachPlayer([&](Player &p) {
             if (overworld(p) && p.isAlive() && !p.isSpectator() && !p.isCreative())
                 players.push_back(&p);
             return true;
         });
+        // Restored chunks and command summons can bypass SpawnedMobEvent.
+        if (!players.empty() && (w.tick == 1 || w.tick % 40 == 0))
+        {
+            auto &player = *players[(w.tick / 40) % players.size()];
+            auto pos = player.getFeetPos();
+            Vec3 range{64, 32, 64};
+            auto &region = player.getDimensionBlockSource();
+            for (auto actor : region.fetchEntities(nullptr, AABB{pos - range, pos + range}, true, false))
+                if (zombie(*actor) && actor->isAlive())
+                    w.track(uid(*actor));
+        }
         unsigned scents = 0;
         for (auto *p : players)
         {
@@ -734,7 +775,10 @@ class Host
         listen<ServerCommandRegisterEvent>([this](ServerCommandRegisterEvent &) { commands(); });
         listen<SpawnedMobEvent>([this](SpawnedMobEvent &e) {
             if (auto m = e.mob(); m && overworld(*m) && active() && zombie(*m))
+            {
+                daylight(*m, cfg.daylightBurning);
                 world->track(uid(*m));
+            }
         });
         listen<MobDieEvent>([this](MobDieEvent &e) {
             if (!e.self().isClientSide() && !e.self().getLevel().isClientSide() && active())
