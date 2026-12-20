@@ -10,7 +10,8 @@ try {
     xmake f -a x64 -m release -p windows --target_type=client -y
     xmake -y
     & $Python tools/package.py
-    & $Python tools/check_package.py dist/UndeadApocalypse-0.1.0-dev-client-windows-x64.zip
+    $zip = Get-ChildItem dist/*-dev.*-windows-x64.zip | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    & $Python tools/check_package.py $zip.FullName
 } finally {
     Pop-Location
 }

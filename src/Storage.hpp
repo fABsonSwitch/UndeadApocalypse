@@ -87,6 +87,11 @@ struct World
                   {"next", d.next},       {"latest", d.latest},
                   {"wave", d.wave},       {"remaining", d.remaining},
                   {"size", d.size},       {"members", members}};
+        j["random"] = d.random;
+        j["window"] = d.lastWindow;
+        j["warned"] = d.warned;
+        j["successes"] = d.successes;
+        j["attempts"] = d.attempts;
         j["speed"] = {{"day",speed.checkedDay},{"partial",speed.partialDays},
                       {"bonus",speed.bonusPercent},{"seen",speed.playerSeen}};
         if (d.history.lastStartedDay)
@@ -112,6 +117,11 @@ struct World
         w.breaches = j.value("breaches", 0u);
         if (j.contains("last"))
             d.history.lastStartedDay = j.at("last").get<uint64_t>();
+        d.random = j.value("random", false);
+        d.lastWindow = j.value("window", uint64_t{});
+        d.warned = j.value("warned", uint64_t{});
+        d.successes = j.value("successes", 0u);
+        d.attempts = j.value("attempts", 0u);
         j.at("active").get_to(d.active);
         j.at("start").get_to(d.start);
         j.at("end").get_to(d.end);
@@ -123,7 +133,7 @@ struct World
         j.at("members").get_to(w.members);
         if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > 500 ||
             (d.active &&
-             (!d.history.lastStartedDay || *d.history.lastStartedDay != d.start / 24000 || d.end <= d.start)))
+             (d.end <= d.start || (!d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay != d.start / 24000)))))
             throw std::invalid_argument("Damaged wave checkpoint");
         return w;
     }

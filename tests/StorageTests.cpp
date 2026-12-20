@@ -34,8 +34,7 @@ int main(int argc, char **argv)
         for (int mode : {1, 2, 0})
         {
             CHECK(prepareResources(scratch, parseConfig(Json{{"animationMode", mode}})));
-            CHECK(fs::is_regular_file(active) == (mode != 0));
-            if (mode)
+            CHECK(fs::is_regular_file(active));
             {
                 auto description = readFile(active).at("minecraft:client_entity").at("description");
                 CHECK(description.at("textures").size() == 3266);
@@ -49,7 +48,7 @@ int main(int argc, char **argv)
     }
     auto file = fs::current_path() / "ua-tests" / "checkpoint.json";
     auto c = parseConfig(defaults());
-    CHECK(c.hordes && c.waveSize == 50 && c.interval == 10);
+    CHECK(c.hordes && c.waveSize == 24 && c.interval == 10);
     CHECK(rejects([] { parseConfig(Json{{"interval", 0}}); }));
     CHECK(rejects([] { parseConfig(Json{{"waveSize", -1}}); }));
     CHECK(rejects([] { parseConfig(Json{{"waveSize", 1.5}}); }));
@@ -57,6 +56,7 @@ int main(int argc, char **argv)
     CHECK(rejects([] { parseConfig(Json{{"minSpawn", 50}, {"maxSpawn", 10}}); }));
     World w;
     CHECK(!World::decode("a", w.encode("a")).director.active);
+    c.waveMinimum = c.waveSize = 50;
     CHECK(w.director.update(253000, 1, true, c));
     writeFile(file, w.encode("a"));
     for (int i = 0; i < 17; ++i)
@@ -97,7 +97,7 @@ int main(int argc, char **argv)
         skin["mode"] = mode;
         writeFile(library / (std::string(mode) + ".template"), j);
     }
-    CHECK(prepareResources(root, c) && !fs::exists(entity) && fs::exists(audio));
+    CHECK(prepareResources(root, c) && fs::exists(entity) && fs::exists(audio));
     c = parseConfig(Json{{"animationMode", 1}, {"emissiveEyes", false}, {"ambientPercent", 50}, {"volumePercent", 50}});
     CHECK(prepareResources(root, c));
     CHECK(readFile(entity)["minecraft:client_entity"]["description"]["mode"] == "bundled");

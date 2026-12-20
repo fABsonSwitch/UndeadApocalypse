@@ -92,7 +92,7 @@ inline const Variant &choose(const std::vector<Variant> &variants, uint64_t day,
     throw std::logic_error("invalid weights");
 }
 
-// A scheduled night takes priority over the optional noon roll.
+// Random windows have independent history from guaranteed nights.
 // Progress is expressed in world ticks, so pausing never consumes a wave.
 struct Director
 {
@@ -100,6 +100,28 @@ struct Director
     bool active = false;
     uint64_t start = 0, end = 0, next = 0, latest = 0;
     uint32_t wave = 0, remaining = 0, size = 0;
+    bool random = false;
+    uint64_t lastWindow = 0, warned = 0;
+    uint32_t successes = 0, attempts = 0;
+    void launch(bool single, uint64_t until, const Config &c)
+    {
+        active = true;
+        random = single;
+        start = next = latest;
+        end = until;
+        wave = remaining = successes = attempts = 0;
+        queueWave(c);
+    }
+    void queueWave(const Config &c)
+    {
+        auto high = random ? c.randomMaximum : c.waveSize;
+        auto low = std::min(high, random ? c.randomMinimum : c.waveMinimum);
+        auto count = low + mix(start ^ wave) % (high - low + 1);
+        auto day = start / 24000;
+        auto stage = !random && c.progressive && day >= c.firstDay ? (day - c.firstDay) / c.interval : 0;
+        size = remaining = uint32_t(std::min<uint64_t>(500, count * (100 + stage * c.growthPercent) / 100));
+        ++wave;
+    }
     bool update(uint64_t time, uint64_t worldSeed, bool eligible, const Config &c)
     {
         auto day = time / 24000, hour = time % 24000;
@@ -114,36 +136,29 @@ struct Director
             return changed;
         if (!active)
         {
-            if (history.lastStartedDay && day <= *history.lastStartedDay)
-                return changed;
             bool scheduled = day >= c.firstDay && (day - c.firstDay) % c.interval == 0;
-            uint64_t when = scheduled ? c.nightStart : 6000;
-            auto until = std::min<uint64_t>(when + c.duration, scheduled ? 24000 : 12000);
-            if (hour < when || hour >= until)
-                return changed;
-            if (scheduled)
+            bool night = hour >= 12000;
+            if (scheduled && night)
             {
-                if (!history.begin(day, true, c))
+                auto until = std::min<uint64_t>(24000, c.nightStart + c.duration);
+                if (hour < c.nightStart || hour >= until || !history.begin(day, true, c))
                     return changed;
+                launch(false, day * 24000 + until, c);
             }
             else
             {
-                if (mix(worldSeed ^ day) % 100 >= c.daytimeChancePercent)
+                auto window = day * 2 + 1 + night;
+                auto chance = night ? c.nighttimeChancePercent : c.daytimeChancePercent;
+                if ((!night && hour < 6000) || window <= lastWindow || mix(worldSeed ^ window) % 100 >= chance)
                     return changed;
-                history.lastStartedDay = day;
+                lastWindow = window;
+                launch(true, std::min(time + c.duration, day * 24000 + (night ? 24000 : 12000)), c);
             }
-            active = true;
-            start = next = time;
-            end = day * 24000 + until;
-            wave = remaining = 0;
-            auto stage = scheduled && c.progressive ? (day - c.firstDay) / c.interval : 0;
-            size = static_cast<uint32_t>(std::min<uint64_t>(500, c.waveSize * (100 + stage * c.growthPercent) / 100));
-            changed = true;
+            return true;
         }
-        if (!remaining && time >= next && wave < c.waves)
+        if (!random && !remaining && time >= next && wave < c.waves)
         {
-            ++wave;
-            remaining = size;
+            queueWave(c);
             changed = true;
         }
         return changed;
@@ -156,8 +171,12 @@ struct Director
     {
         if (!active || !remaining)
             throw std::logic_error("no pending wave");
+        ++successes;
         if (!--remaining)
+        {
             next = latest + c.waveDelay;
+            if (random) active = false;
+        }
     }
 };
 

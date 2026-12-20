@@ -21,7 +21,7 @@ int main()
     check(!h.begin(30, true, c));
     check(spawnBudget(90, c) == 10);
     check(spawnBudget(100, c) == 0);
-    check(spawnBudget(0, c) == 50);
+    check(spawnBudget(0, c) == 24);
     for (uint64_t i = 0; i < 1000; ++i)
     {
         check(appearanceIndex(i, 3588) < 3588);

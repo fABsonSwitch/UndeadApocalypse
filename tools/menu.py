@@ -21,7 +21,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Automatic (active pack)','Undead Apocalypse','Vanilla'])],
-            description='Automatic leaves the client entity untouched. Other modes require local textures.')
+            description='Automatic uses the Tissou client template with standard animation channels.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':

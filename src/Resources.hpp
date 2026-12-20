@@ -21,7 +21,7 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             fs::rename(path, disabled);
         }
     };
-    if (cfg.enabled && cfg.animation != AnimationMode::Automatic)
+    if (cfg.enabled)
     {
         auto client =
             readFile(library / (cfg.animation == AnimationMode::Bundled ? "bundled.template" : "vanilla.template"));

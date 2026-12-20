@@ -20,6 +20,13 @@ with ZipFile(args.file) as z:
     manifest=read('manifest.json')
     assert manifest['platform']=='client' and manifest['type']=='native'
     dll=z.read(manifest['entry'])
+    import hashlib
+    assert hashlib.sha256(args.file.read_bytes()).hexdigest()==args.file.with_suffix('.zip.sha256').read_text().split()[0]
+    assert read('BUILD.json')['version'] in args.file.name
+    assert re.fullmatch('[a-f0-9]{40}',read('BUILD.json')['commit'])
+    assert {'INSTALL.md','TESTING.md','PARITY.md'} <= names
+    pe=int.from_bytes(dll[60:64],'little')
+    assert dll[pe:pe+6]==b'PE\x00\x00\x64\x86'
     assert dll[:2]==b'MZ' and b'll_mod_load\0' in dll
     assert b'?resolveSymbol@memory@ll@@YAPEAXPEBD@Z\0' in dll, 'Missing LeviLamina runtime symbol resolver'
     assert dll==Path('bin/UndeadApocalypse/UndeadApocalypse.dll').read_bytes()

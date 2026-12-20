@@ -133,6 +133,8 @@ struct Brain
     uint64_t since = 0;
     std::string material;
     bool profiled = false;
+    unsigned skinAttempts = 0;
+    uint64_t retrySkin = 0;
     bool swinging = false;
 };
 struct Session
@@ -213,6 +215,11 @@ class Host
                 next.demolitionSpeedPercent == 95 && next.randomSpeedPercent == 5)
                 for (auto key : {"hordeSpeedPercent","eliteSpeedPercent","demolitionSpeedPercent","randomSpeedPercent"})
                     settings.erase(key);
+            if (!settings.contains("waveMinimum"))
+            {
+                if (next.waveSize == 50) settings.erase("waveSize");
+                if (!next.daytimeChancePercent) settings.erase("daytimeChancePercent");
+            }
             auto merged = defaults();
             merged.update(settings);
             next = parseConfig(merged);
@@ -227,6 +234,7 @@ class Host
             for (auto &[id, b] : world->brains)
             {
                 b.profiled = false;
+                b.skinAttempts = 0;
                 b.memory = {};
             }
         }
@@ -476,6 +484,7 @@ class Host
             if (!a)
             {
                 it->second.profiled = false;
+                it->second.skinAttempts = 0;
                 if (!managed || w.tick - w.absent.try_emplace(key, w.tick).first->second > 1200)
                 {
                     w.forget(key);
@@ -500,19 +509,23 @@ class Host
             if (!overworld(*a))
                 continue;
             auto &b = it->second;
-            if (privateAssets && cfg.publishSkinId && !b.profiled)
+            if (privateAssets && cfg.publishSkinId && !b.profiled && b.skinAttempts < 5 && w.tick >= b.retrySkin)
             {
                 int slot = appearanceSlot(key);
                 if (publish(*a, ActorDataIDs::SkinId, 0, slot) ||
                     (cfg.animation != AnimationMode::Automatic && publish(*a, ActorDataIDs::Variant, 0, slot)))
                 {
+                    b.profiled = true;
                     std::string tag = "ua_skin_v1_" + std::to_string(slot);
                     if (!a->hasTag(tag))
                         a->addTag(tag);
                 }
-                else if (cfg.debug)
-                    mod.getLogger().warn("SkinId unavailable for {}", key);
-                b.profiled = true;
+                else
+                {
+                    b.retrySkin = w.tick + 40;
+                    if (++b.skinAttempts == 5 && cfg.debug)
+                        mod.getLogger().warn("SkinId unavailable for {}", key);
+                }
             }
             if (b.swinging &&
                 (!cfg.publishSkinId || !w.state.director.active || !b.obstacle || w.tick > b.retry + cfg.pathDelay))
@@ -602,7 +615,9 @@ class Host
             out.success(
                 std::string(d.active ? "Active" : "Idle") + " | day " + std::to_string(d.latest / 24000) + " | wave " +
                 std::to_string(d.wave) + " | pending " + std::to_string(d.active ? d.remaining : 0) + " | managed " +
-                std::to_string(world->state.members.size()) + " | tracked " + std::to_string(world->brains.size()));
+                std::to_string(world->state.members.size()) + " | tracked " + std::to_string(world->brains.size()) +
+                " | attempts " + std::to_string(d.attempts) + " | spawned " + std::to_string(d.successes) +
+                " | unavailable " + std::to_string(world->absent.size()));
         });
         cmd.overload().text("stop").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
@@ -612,26 +627,42 @@ class Host
             world->dirty = true;
             out.success("Further waves stopped. Spawned zombies remain.");
         });
-        cmd.overload().text("start").execute([this](CommandOrigin const &, CommandOutput &out) {
+        cmd.overload().text("help").execute([](CommandOrigin const &, CommandOutput &out) {
+            out.success("/undead help | status | next | night | start | horde | stop | debug");
+        });
+        cmd.overload().text("debug").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            cfg.debug = !cfg.debug;
+            out.success(cfg.debug ? "Logging enabled" : "Logging disabled");
+        });
+        cmd.overload().text("next").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active() || !cfg.hordes) return out.error("Hordes inactive");
+            auto &d = world->state.director;
+            auto day = d.latest / 24000;
+            if (d.latest % 24000 >= cfg.nightStart + cfg.duration) ++day;
+            if (d.history.lastStartedDay) day = std::max(day, *d.history.lastStartedDay + 1);
+            auto offset = day > cfg.firstDay ? day - cfg.firstDay : 0;
+            out.success("Scheduled day " + std::to_string(cfg.firstDay + (offset + cfg.interval - 1) / cfg.interval * cfg.interval));
+        });
+        for (std::string name : {"start", "night", "horde"})
+        cmd.overload().text(name).execute([this, single = name == "horde"](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active() || !cfg.hordes)
                 return out.error("Hordes inactive");
             auto &d = world->state.director;
             auto day = d.latest / 24000;
-            if (d.active || (d.history.lastStartedDay && day <= *d.history.lastStartedDay))
-                return out.error("Horde already recorded");
-            d.start = d.next = d.latest;
-            d.end = std::min(d.latest + cfg.duration, (day + 1) * 24000);
-            d.active = true;
-            d.history.lastStartedDay = day;
-            d.wave = 1;
-            d.size = d.remaining = cfg.waveSize;
+            if (d.active) return out.error("Horde already active");
+            auto until = (day + 1) * 24000;
+            if (single && d.latest % 24000 < 12000) until -= 12000;
+            d.launch(single, std::min(d.latest + cfg.duration, until), cfg);
+            if (!single) d.history.lastStartedDay = day;
             world->state.breaches = 0;
             world->dirty = true;
             try
             {
                 world->save();
-                out.success("Horde started for this world day");
+                out.success("Spawn queue started. Use /undead status to check delivery.");
             }
             catch (std::exception const &)
             {
@@ -714,16 +745,22 @@ class Host
             return;
         auto &d = w.state.director;
         w.dirty |= w.state.speed.update(time, livingPlayer, cfg);
-        auto last = d.history.lastStartedDay;
+        auto day = time / 24000;
+        if (cfg.hordes && cfg.warnings && !players.empty() && day >= cfg.firstDay &&
+            (day - cfg.firstDay) % cfg.interval == 0 && time % 24000 >= 11500 &&
+            time % 24000 < cfg.nightStart && d.warned < day + 1 && d.history.lastStartedDay != day)
+        {
+            d.warned = day + 1;
+            w.dirty = true;
+            for (auto *p : players)
+                p->sendMessage("§cThe sun is starting to set and you feel uneasy about the coming night...");
+        }
         if (d.update(time, worldKey(w.id), !players.empty(), cfg))
         {
-            if (last != d.history.lastStartedDay)
-                w.state.breaches = 0;
+            if (d.active && d.wave == 1) w.state.breaches = 0;
             w.dirty = true;
             w.save();
-            if (last != d.history.lastStartedDay && cfg.warnings)
-                for (auto *p : players)
-                    p->sendMessage("A horde is approaching.");
+
         }
         think(level, players);
         auto limit = d.budget(uint32_t(w.state.members.size()), cfg);
@@ -737,8 +774,12 @@ class Host
                 auto &p = *players[w.turn++ % players.size()];
                 if (counts[uid(p)] >= cfg.playerCap)
                     continue;
+                ++d.attempts;
                 if (spawn(p, players))
                 {
+                    if (d.successes == 1 && cfg.warnings)
+                        for (auto *recipient : players)
+                            recipient->sendMessage(d.random ? "§cA horde spawned!" : "§cA horde has spawned!");
                     --limit;
                     ++counts[uid(p)];
                 }
@@ -834,7 +875,7 @@ class Host
             if (!overworld(e.self()) || !active() || !e.block())
                 return;
             auto &name = e.block()->getTypeName();
-            if (name == "minecraft:bed" && cfg.preventSleep && cfg.hordes && world->state.director.active)
+            if (name == "minecraft:bed" && cfg.preventSleep && cfg.hordes && world->state.director.active && !world->state.director.random)
                 e.cancel();
             if (name.ends_with("door"))
                 noise(e.self(), center(e.blockPos()), Cause::Break, cfg.sprintRadius, 2);

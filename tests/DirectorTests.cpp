@@ -30,6 +30,15 @@ int main()
     c.countWorldDays = false;
     CHECK(scale.update(24000 * 10 + 11500, false, c) && scale.partialDays == 1);
     c = Config{};
+    Director sameDay;
+    c.daytimeChancePercent = 100;
+    CHECK(sameDay.update(246000, 1, true, c) && sameDay.random);
+    CHECK(sameDay.remaining >= 10 && sameDay.remaining <= 24);
+    auto pending = sameDay.remaining;
+    CHECK(!sameDay.update(247000, 1, true, c) && sameDay.remaining == pending);
+    CHECK(sameDay.update(253000, 1, true, c) && !sameDay.random && sameDay.active);
+    c.nighttimeChancePercent = c.daytimeChancePercent = 0;
+    c.waveMinimum = c.waveSize = 50;
     Director d;
     for (int i = -5000; i <= 5000; ++i)
         CHECK(appearanceSlot(i) >= 1 && appearanceSlot(i) <= 1633);
@@ -55,7 +64,7 @@ int main()
     CHECK(d.update(21 * 24000 + 6000, 12, true, c) && d.active);
     CHECK(!d.update(21 * 24000 + 7000, 12, true, c));
     CHECK(d.update(21 * 24000 + 12000, 12, true, c) && !d.active);
-    CHECK(!d.update(30 * 24000 + 6000, 12, true, c));
+    CHECK(d.update(30 * 24000 + 6000, 12, true, c) && d.random);
     std::vector<Variant> v = {{"a", "z", 0, 1, 1}, {"b", "z", 20, 999, 1}};
     CHECK(choose(v, 19, 1).name == "a" && choose(v, 20, 1).name == "b");
     Field f;

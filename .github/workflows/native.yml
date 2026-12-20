@@ -1,5 +1,8 @@
 name: Native client
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -13,7 +16,8 @@ jobs:
       - uses: ZhongRuoyu/setup-llvm@v0
         with:
           llvm-version: 22
-      - name: Build client with pinned TaCZ SDK
+      - id: build
+        name: Build client with pinned TaCZ SDK
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/MRUIAW/TACZ-Bedrock/archive/refs/tags/v1.2.0-beta.3.zip -OutFile tacz-sdk.zip
@@ -28,5 +32,28 @@ jobs:
           ctest --test-dir build-tests -C Release --output-on-failure
       - uses: actions/upload-artifact@v4
         with:
-          name: UndeadApocalypse-dev
-          path: dist/*.zip
+          name: UndeadApocalypse-${{ steps.build.outputs.version }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            ${{ steps.build.outputs.archive }}
+            ${{ steps.build.outputs.archive }}.sha256
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+  prerelease:
+    needs: native
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UndeadApocalypse-${{ needs.native.outputs.version }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.native.outputs.version }}
+        run: |
+          sha256sum -c *.sha256
+          gh release create "$VERSION" *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Development client 1.26.60.5 / LeviLamina 26.60.14. Private media require local import. Gameplay acceptance pending."
