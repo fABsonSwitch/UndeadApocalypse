@@ -82,6 +82,17 @@ with ZipFile(args.file) as z:
                 assert audio+sound['name']+'.ogg' in names
         with ZipFile(args.source) as source:
             files=set(source.namelist())
+            from PIL import Image
+            from io import BytesIO
+            for mob in ('zombie','husk','drowned'):
+                path='textures/entity/zombie/'+mob
+                assert z.read(rp+path+'.png')==source.read('assets/minecraft/'+path+'.png')
+                if mob=='drowned':
+                    continue
+                mask=Image.open(BytesIO(source.read('assets/minecraft/'+path+'_e.png'))).convert('RGBA')
+                mer=Image.open(BytesIO(z.read(rp+path+'_mer.png')))
+                assert mer.getchannel('G').tobytes()==mask.getchannel('A').tobytes()
+                assert read(rp+path+'.texture_set.json')['minecraft:texture_set']['color']==mob
             count=0
             for path in files:
                 m=re.search('/zombie/zombie([0-9]*)[.]png$',path)

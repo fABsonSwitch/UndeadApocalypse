@@ -64,7 +64,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         from visuals import generate
         generate(stage,visual)
         # Standard Bedrock texture path for packs retaining vanilla zombie geometry.
-        z.write(visual/'textures/ua/base1633.png','resource_packs/ua_visuals/textures/entity/zombie/zombie.png')
+        assert (visual/'textures/entity/zombie/zombie.png').is_file()
         z.write(visual/'entity/zombie.entity.json','library/bundled.template')
         z.write(visual/'vanilla.template','library/vanilla.template')
         if args.actions:

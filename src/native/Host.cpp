@@ -74,6 +74,10 @@ bool overworld(Actor &a)
 {
     return !a.isClientSide() && !a.getLevel().isClientSide() && static_cast<int>(a.getDimensionId()) == 0;
 }
+bool removeBaby(Actor &actor, Config const &cfg)
+{
+    return cfg.removeBabyUndead && filteredBaby(actor.getTypeName(), actor.getStatusFlag(ActorFlags::Baby), true);
+}
 bool zombie(Actor &a)
 {
     return a.getTypeName() == "minecraft:zombie";
@@ -172,6 +176,7 @@ struct Session
     size_t turn = 0;
     bool dirty = false;
     std::deque<Id> queue;
+    std::deque<Id> pendingBabies;
     std::unordered_map<Id, Brain> brains;
     std::unordered_map<Id, uint64_t> absent;
     void track(Id key)
@@ -455,7 +460,7 @@ class Host
             if (!mob)
                 return false;
             auto key = uid(*mob);
-            if (!mob->isAlive() || !zombie(*mob))
+            if (!mob->isAlive() || !zombie(*mob) || removeBaby(*mob, cfg))
             {
                 mob->remove();
                 return false;
@@ -1069,6 +1074,18 @@ class Host
                         daylight(*a, true);
             return;
         }
+        // Work outside spawn callbacks and the region's borrowed entity list.
+        for (unsigned i = 0; i < 32 && !w.pendingBabies.empty(); ++i)
+        {
+            auto id = w.pendingBabies.front();
+            w.pendingBabies.pop_front();
+            auto *a = level.fetchEntity(ActorUniqueID{id}, false);
+            if (a && overworld(*a) && removeBaby(*a, cfg))
+            {
+                w.forget(id);
+                a->remove();
+            }
+        }
         effects(level);
         std::vector<Player *> players, observers;
         w.overworldPlayers = 0;
@@ -1090,8 +1107,12 @@ class Host
             Vec3 range{64, 32, 64};
             auto &region = player.getDimensionBlockSource();
             for (auto actor : region.fetchEntities(nullptr, AABB{pos - range, pos + range}, true, false))
-                if (zombie(*actor) && actor->isAlive())
+            {
+                if (removeBaby(*actor, cfg) && w.pendingBabies.size() < 512)
+                    w.pendingBabies.push_back(uid(*actor));
+                else if (zombie(*actor) && actor->isAlive())
                     w.track(uid(*actor));
+            }
         }
         if (w.tick % 200 == 0)
             std::erase_if(w.stepPositions, [&](auto const &entry) {
@@ -1232,8 +1253,14 @@ class Host
         }
         listen<ServerCommandRegisterEvent>([this](ServerCommandRegisterEvent &) { commands(); });
         listen<SpawnedMobEvent>([this](SpawnedMobEvent &e) {
-            if (auto m = e.mob(); m && overworld(*m) && active() && zombie(*m))
+            if (auto m = e.mob(); m && overworld(*m) && active())
             {
+                if (removeBaby(*m, cfg) && world->pendingBabies.size() < 512)
+                {
+                    world->pendingBabies.push_back(uid(*m));
+                    return;
+                }
+                if (!zombie(*m)) return;
                 daylight(*m, cfg.daylightBurning);
                 world->track(uid(*m));
             }

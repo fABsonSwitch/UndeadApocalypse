@@ -21,6 +21,14 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             fs::rename(path, disabled);
         }
     };
+    for (auto name : {"zombie.texture_set.json", "husk.texture_set.json"})
+    {
+        auto path = folder / "ua_visuals" / "textures" / "entity" / "zombie" / name;
+        auto disabled = path;
+        disabled += ".off";
+        if (!cfg.enabled || !cfg.emissive) park(path);
+        else if (!fs::exists(path) && fs::is_regular_file(disabled)) fs::rename(disabled, path);
+    }
     if (cfg.enabled && cfg.animation != AnimationMode::Automatic)
     {
         auto path = library / "vanilla.template";

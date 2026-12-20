@@ -90,6 +90,27 @@ def generate(stage,root,emissive=True):
         raise ValueError('This adapter expects the exact 2.7 skin catalogue')
     if any(r['leftArmPixels'] for r in rows):
         raise ValueError('Independent left-arm UVs require a different geometry')
+    # Standard texture paths leave models, controllers and animations to the active pack.
+    from PIL import Image
+    standard=root/'textures/entity/zombie'
+    standard.mkdir(parents=True,exist_ok=True)
+    for row in json.loads((stage/'catalog.json').read_text()):
+        if not row['source'].startswith('assets/minecraft/textures/entity/zombie/'):
+            continue
+        name=Path(row['source']).stem
+        if name not in ('zombie','drowned','husk'):
+            continue
+        skin=stage/'skins'/row['id']
+        shutil.copyfile(skin/'base.png',standard/(name+'.png'))
+        if row['mask']:
+            with Image.open(skin/'emissive.png') as mask:
+                rgba=mask.convert('RGBA')
+                mer=Image.new('RGB',rgba.size,(0,0,255))
+                mer.paste((0,255,255),(0,0,*rgba.size),rgba.getchannel('A'))
+                mer.save(standard/(name+'_mer.png'))
+            save(standard/(name+'.texture_set.json'),{
+                'format_version':'1.16.100',
+                'minecraft:texture_set':{'color':name,'metalness_emissive_roughness':name+'_mer'}})
     dest=root/'textures/ua'
     dest.mkdir(exist_ok=True,parents=True)
     textures={};controllers={};materials={}
@@ -132,5 +153,5 @@ def generate(stage,root,emissive=True):
     save(root/'render_controllers/ua.render_controllers.json',dict(format_version='1.8.0',render_controllers=controllers))
     save(root/'manifest.json',dict(format_version=2,header=dict(name='Undead Apocalypse Bundled',
         description='Private zombie appearance and animation adapter',uuid='e73219a7-2b3b-45b0-8e4f-7ff851655299',
-        version=[0,1,3],min_engine_version=[1,26,60]),modules=[
-        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,3])]))
+        version=[0,1,4],min_engine_version=[1,26,60]),modules=[
+        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,4])]))

@@ -14,6 +14,13 @@ using namespace undead;
 int main()
 {
     Config c;
+    for (auto type : {"minecraft:zombie","minecraft:husk","minecraft:drowned","minecraft:frostbite"})
+    {
+        CHECK(filteredBaby(type, true, c.removeBabyUndead));
+        CHECK(!filteredBaby(type, false, true));
+        CHECK(!filteredBaby(type, true, false));
+    }
+    CHECK(!filteredBaby("minecraft:villager", true, true));
     CHECK(woolSurface("minecraft:white_wool") && woolSurface("minecraft:red_carpet"));
     CHECK(!woolSurface("minecraft:stone"));
     for (int seed = 0; seed < 100; ++seed)

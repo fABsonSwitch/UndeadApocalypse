@@ -18,10 +18,12 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(min=int(limits[0]), max=int(limits[1]), step=1)
     if section in ('Appearance','Audio') and key!='publishSkinId':
         opt['description']='Requires a game restart and locally imported Tissou assets.'
+    if key=='removeBabyUndead':
+        opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Automatic (active pack)','Undead Apocalypse','Vanilla','Actions & Stuff 1.13 (local)'])],
-            description='Automatic keeps the active renderer with one fallback texture and no custom eye layer. Actions requires the local template and active original pack.')
+            description='Automatic keeps the active renderer with standard texture replacements and compatible emissive maps. Actions requires the local template and active original pack.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':

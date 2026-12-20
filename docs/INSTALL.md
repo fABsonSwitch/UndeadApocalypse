@@ -24,6 +24,10 @@ Attempts count calls into spawn. Spawned counts accepted actors since event star
 
 Automated coverage includes independent daytime and guaranteed scheduling, pending slots, resource template generation and checkpoint tests. Random rolls use 15 percent per eligible half-day, with daytime starting at noon. Java cooldown parity remains pending. Existing customized wave limits can reduce group size. Legacy zero daytime chance migrates to 15 percent and legacy 50 wave size to 24 on first upgrade. Automatic uses standard animation channels. Rendering, native actor survival, multiplayer, stacking, full demolition, sound cues, blood, stealth, performance and third-party pack acceptance remain open. TESTING.md contains longer-term acceptance scenarios.
 
+## Texture compatibility and babies
+
+Automatic keeps client animations and uses one Tissou image per zombie, husk and drowned. Zombie and husk emission requires an active renderer reading MER texture sets. A higher-priority pack can supply its own textures. Restart after resource changes. Remove baby undead in Behavior defaults on and removes loaded Overworld babies of those species plus minecraft:frostbite when available. Switching it off allows future babies.
+
 ## Current operator reference and acceptance scope
 
 Each entry below follows /undead. Alternatives separated by commas are individual literals. All checks require operator access. Use a disposable Normal Survival Overworld. These are development checks pending runtime acceptance.

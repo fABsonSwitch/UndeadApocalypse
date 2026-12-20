@@ -1,9 +1,16 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <stdexcept>
 namespace undead
 {
+inline bool filteredBaby(std::string_view type, bool baby, bool enabled)
+{
+    return enabled && baby && (type == "minecraft:zombie" || type == "minecraft:drowned" ||
+                               type == "minecraft:husk" || type == "minecraft:frostbite");
+}
+
 enum class AnimationMode
 {
     Automatic,
