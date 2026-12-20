@@ -137,6 +137,7 @@ struct Brain
     uint64_t retry = 0;
     bool pursuing = false;
     unsigned failedPaths = 0;
+    std::optional<Point> lastInvestigation;
     std::optional<BlockPos> obstacle;
     uint64_t since = 0;
     std::string material;
@@ -414,7 +415,7 @@ class Host
         PlaySoundPacket packet;
         packet.mName = "ua.horde";
         packet.mPos = BlockPos{int(std::floor(center.x * 8)), int(std::floor(center.y * 8)), int(std::floor(center.z * 8))};
-        packet.mVolume = 4.f * cfg.volumePercent / 100.f;
+        packet.mVolume = 4.f * (cfg.hordeVolumePercent / 100.f) * (cfg.volumePercent / 100.f);
         packet.mPitch = 1.f;
         packet.mLoopCount = 0;
         packet.mBypassListenerRangeCheck = true;
@@ -677,11 +678,11 @@ class Host
             if (!overworld(*a))
                 continue;
             auto &b = it->second;
-            if (privateAssets && cfg.animation != AnimationMode::Automatic && cfg.publishSkinId && !b.profiled && b.skinAttempts < 5 && w.tick >= b.retrySkin)
+            if (privateAssets && cfg.animation != AnimationMode::TextureOnly && cfg.publishSkinId && !b.profiled && b.skinAttempts < 5 && w.tick >= b.retrySkin)
             {
                 int slot = appearanceSlot(key);
                 if (publish(*a, ActorDataIDs::SkinId, 0, slot) ||
-                    publish(*a, ActorDataIDs::Variant, 0, slot))
+                    (cfg.animation != AnimationMode::Automatic && publish(*a, ActorDataIDs::Variant, 0, slot)))
                 {
                     b.profiled = true;
                     std::string tag = "ua_skin_v1_" + std::to_string(slot);
@@ -741,6 +742,8 @@ class Host
                 if (!b.pursuing || a->mTargetId->rawID != uid(*visible))
                     a->setTarget(visible);
                 b.pursuing = true;
+                b.lastInvestigation.reset();
+                b.failedPaths = 0;
                 auto goal = point(visible->getFeetPos());
                 b.memory = {goal, w.tick + cfg.memoryTicks, w.tick, 10};
                 if (cfg.groupAlerts)
@@ -762,6 +765,9 @@ class Host
                     b.obstacle.reset();
                     continue;
                 }
+                if (b.lastInvestigation && p.distance2(*b.lastInvestigation) < .04f)
+                    ++b.failedPaths;
+                b.lastInvestigation = p;
                 auto dest = b.memory.goal;
                 // Approach distant cues in loaded segments and shorten the next leg after a rejected path.
                 float length = std::sqrt(p.distance2(dest));
@@ -783,8 +789,8 @@ class Host
                         {
                             int y = check.y + offset;
                             if (!region.isSolidBlockingBlock(check.x, y - 1, check.z) ||
-                                !region.getBlock(BlockPos{check.x, y, check.z}).isAir() ||
-                                !region.getBlock(BlockPos{check.x, y + 1, check.z}).isAir()) continue;
+                                region.isSolidBlockingBlock(check.x, y, check.z) ||
+                                region.isSolidBlockingBlock(check.x, y + 1, check.z)) continue;
                             accepted = nav->mNavigation.get()->moveTo(*nav, static_cast<Mob &>(*a),
                                                                      Vec3{dest.x, float(y), dest.z}, 1.f);
                             break;
@@ -804,10 +810,10 @@ class Host
             }
             if (managed && (w.state.director.active || member->second.variant == "demolition"))
                 obstacle(static_cast<Mob &>(*a), b, member->second);
-            if (privateAssets && cfg.animation != AnimationMode::Automatic && cfg.publishSkinId && b.obstacle && !b.swinging)
+            if (privateAssets && cfg.animation != AnimationMode::TextureOnly && cfg.publishSkinId && b.obstacle && !b.swinging)
                 b.swinging = publish(*a, ActorDataIDs::MarkVariant, 0, 31701);
             ++paths;
-            b.retry = w.tick + (b.failedPaths == 1 ? std::min(6u, cfg.pathDelay) : cfg.pathDelay);
+            b.retry = w.tick + (visible ? cfg.pathDelay : std::min(b.failedPaths == 1 ? 6u : 12u, cfg.pathDelay));
         }
     }
 

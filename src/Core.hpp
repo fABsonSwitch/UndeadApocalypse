@@ -16,7 +16,8 @@ enum class AnimationMode
     Automatic,
     Bundled,
     Vanilla,
-    Actions
+    Actions,
+    TextureOnly
 };
 struct Config
 {

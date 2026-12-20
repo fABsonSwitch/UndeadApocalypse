@@ -26,7 +26,7 @@ Automated coverage includes independent daytime and guaranteed scheduling, pendi
 
 ## Texture compatibility and babies
 
-Automatic keeps client animations and uses one Tissou image per zombie, husk and drowned. Zombie and husk emission requires an active renderer reading MER texture sets. A higher-priority pack can supply its own textures. Restart after resource changes. Remove baby undead in Behavior defaults on and removes loaded Overworld babies of those species plus minecraft:frostbite when available. Switching it off allows future babies.
+Automatic uses 16 Tissou variants per family with separate eye layers and baby scaling. Texture only (4) keeps the active client animations with one standard image per family and renderer-dependent MER emission. Horde volume defaults to 115 percent of the previous gain. A higher-priority pack can supply its own textures. Restart after resource changes. Remove baby undead in Behavior defaults on and removes loaded Overworld babies of those species plus minecraft:frostbite when available. Switching it off allows future babies.
 
 ## Current operator reference and acceptance scope
 

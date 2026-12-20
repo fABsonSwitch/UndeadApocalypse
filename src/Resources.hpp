@@ -29,7 +29,25 @@ inline bool prepareResources(fs::path root, Config const &cfg)
         if (!cfg.enabled || !cfg.emissive) park(path);
         else if (!fs::exists(path) && fs::is_regular_file(disabled)) fs::rename(disabled, path);
     }
-    if (cfg.enabled && cfg.animation != AnimationMode::Automatic)
+    for (std::string mob : {"zombie", "husk", "drowned"})
+    {
+        auto compact = library / (mob + ".compact.template");
+        auto target = entity.parent_path() / (mob + ".entity.json");
+        if (cfg.enabled && cfg.animation == AnimationMode::Automatic && fs::is_regular_file(compact))
+        {
+            auto client = readFile(compact);
+            auto &spec = client.at("minecraft:client_entity").at("description");
+            if (spec.at("identifier") != "minecraft:" + mob)
+                throw std::runtime_error("Unexpected compact entity");
+            if (!cfg.emissive)
+                spec["render_controllers"] = Json::array({"controller.render.ua.compact.base"});
+            writeFile(target, client);
+        }
+        else if (mob != "zombie" || !cfg.enabled || cfg.animation == AnimationMode::TextureOnly ||
+                 cfg.animation == AnimationMode::Automatic)
+            park(target);
+    }
+    if (cfg.enabled && cfg.animation != AnimationMode::Automatic && cfg.animation != AnimationMode::TextureOnly)
     {
         auto path = library / "vanilla.template";
         if (cfg.animation == AnimationMode::Bundled) path = library / "bundled.template";
@@ -43,8 +61,6 @@ inline bool prepareResources(fs::path root, Config const &cfg)
             spec["render_controllers"] = Json::array({"controller.render.ua.base"});
         writeFile(entity, client);
     }
-    else
-        park(entity);
     if (cfg.enabled && cfg.tissouAudio)
     {
         auto sound = readFile(library / "audio.template");

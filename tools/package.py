@@ -67,6 +67,9 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         assert (visual/'textures/entity/zombie/zombie.png').is_file()
         z.write(visual/'entity/zombie.entity.json','library/bundled.template')
         z.write(visual/'vanilla.template','library/vanilla.template')
+        for mob in ('zombie','husk','drowned'):
+            name=mob+'.compact.template'
+            z.write(visual/name,'library/'+name)
         if args.actions:
             with ZipFile(args.actions) as pack:
                 original=json.loads(pack.read('entity/dup.json'))['minecraft:client_entity']['description']

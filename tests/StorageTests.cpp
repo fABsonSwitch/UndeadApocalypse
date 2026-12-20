@@ -28,17 +28,19 @@ int main(int argc, char **argv)
     if (argc == 2)
     {
         auto scratch = fs::current_path() / "ua-tests" / "personal";
-        for (auto name : {"audio.template", "bundled.template", "vanilla.template"})
+        for (auto name : {"audio.template", "bundled.template", "vanilla.template", "zombie.compact.template", "husk.compact.template", "drowned.compact.template"})
             writeFile(scratch / "library" / name, readFile(fs::path(argv[1]) / name));
         auto active = scratch / "resource_packs/ua_visuals/entity/zombie.entity.json";
-        for (int mode : {1, 2, 0})
+        for (int mode : {1, 2, 0, 4, 0})
         {
             CHECK(prepareResources(scratch, parseConfig(Json{{"animationMode", mode}})));
-            CHECK(fs::is_regular_file(active) == (mode != 0));
-            if (mode != 0)
+            CHECK(fs::is_regular_file(active) == (mode != 4));
+            CHECK(fs::is_regular_file(active.parent_path() / "husk.entity.json") == (mode == 0));
+            CHECK(fs::is_regular_file(active.parent_path() / "drowned.entity.json") == (mode == 0));
+            if (mode != 4)
             {
                 auto description = readFile(active).at("minecraft:client_entity").at("description");
-                CHECK(description.at("textures").size() == 3266);
+                CHECK(description.at("textures").size() == (mode == 0 ? 32 : 3266));
                 CHECK(description.at("animations").size() == (mode == 1 ? 9 : 4));
             }
         }

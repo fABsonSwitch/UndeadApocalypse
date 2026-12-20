@@ -61,6 +61,11 @@ with ZipFile(args.file) as z:
             components=read('resource_packs/ua_effects/particles/blood.json')['particle_effect']['components']
             assert components['minecraft:emitter_rate_instant']['num_particles']==1
             assert 'minecraft:emitter_shape_disc' not in components
+        for mob in ('zombie','husk','drowned'):
+            spec=read('library/'+mob+'.compact.template')['minecraft:client_entity']['description']
+            assert spec['identifier']=='minecraft:'+mob and len(spec['textures'])==32
+            assert 'query.is_baby' in spec['scripts']['scale']
+            assert all(rp+path+'.png' in names for path in spec['textures'].values())
         rc=read(rp+'render_controllers/ua.render_controllers.json')['render_controllers']
         anim=read(rp+'animations/ua.animation.json')['animations']
         assert len(anim)==9

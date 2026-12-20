@@ -83,6 +83,41 @@ def slot(row):
         return int(n)
     return 1632 if '/optifine/' in path else 1633
 
+def compact_variants(stage,root,description):
+    rows=json.loads((stage/'catalog.json').read_text())
+    controllers={}
+    for kind in ('base','glow'):
+        table='Array.ua_small_'+kind
+        controllers['controller.render.ua.compact.'+kind]=dict(
+            geometry='Geometry.default',materials=[{'*':'Material.'+kind}],
+            arrays=dict(textures={table:['Texture.'+kind+str(i) for i in range(16)]}),
+            textures=[table+'[v.ua_choice]'])
+    save(root/'render_controllers/ua.compact.json',dict(format_version='1.8.0',render_controllers=controllers))
+    for mob in ('zombie','husk','drowned'):
+        pool=[r for r in rows if '/zombie/'+mob in r['source'] and r['size']==64 and r['mask']
+              and r['rightArmPixels'] and r['emissiveRGBA']]
+        def rank(row):
+            eyes=row['emissiveRGBA']
+            paired=any(p[0]<12 for p in eyes) and any(p[0]>=12 for p in eyes)
+            return (not paired, abs(len(eyes)-4), -min(min(p[2:5]) for p in eyes), row['source'])
+        candidates=sorted(pool,key=rank)[:16]
+        if len(candidates)!=16:
+            raise ValueError('Incomplete compact catalogue for '+mob)
+        textures={}
+        for i,row in enumerate(candidates):
+            for kind,source in [('base','base'),('glow','emissive')]:
+                name=kind+str(i)
+                textures[name]='textures/ua/compact/'+mob+'_'+name
+                target=root/(textures[name]+'.png')
+                target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(stage/'skins'/row['id']/(source+'.png'),target)
+        spec=dict(description,identifier='minecraft:'+mob,textures=textures,render_controllers=list(controllers))
+        spec['scripts']=dict(description['scripts'],initialize=[
+            'v.ua_choice = math.random_integer(0, 15);'])
+        spec['scripts']['pre_animation']=[*description['scripts']['pre_animation'],
+            'v.ua_choice = q.skin_id > 0 ? math.mod(q.skin_id, 16) : v.ua_choice;']
+        save(root/(mob+'.compact.template'),{'format_version':'1.10.0','minecraft:client_entity':{'description':spec}})
+
 def generate(stage,root,emissive=True):
     rows=[r for r in json.loads((stage/'catalog.json').read_text()) if '/zombie/zombie' in r['source']]
     rows.sort(key=slot)
@@ -147,11 +182,12 @@ def generate(stage,root,emissive=True):
         'strike':'animation.zombie.attack_bare_hand','swim':'animation.zombie.swimming'}
     desc['scripts'].update(pre_animation=['v.tcos0 = 57.3 * q.modified_move_speed * math.cos(38.17 * q.modified_distance_moved);'],
         animate=['look',{'stride':'!q.is_in_water'},{'strike':'!q.is_in_water'},{'swim':'q.is_in_water'}])
+    compact_variants(stage,root,desc)
     save(root/'vanilla.template',{'format_version':'1.10.0','minecraft:client_entity':{'description':desc}})
     save(root/'animations/ua.animation.json',animations)
     save(root/'models/entity/ua.geo.json',geometry())
     save(root/'render_controllers/ua.render_controllers.json',dict(format_version='1.8.0',render_controllers=controllers))
     save(root/'manifest.json',dict(format_version=2,header=dict(name='Undead Apocalypse Bundled',
         description='Private zombie appearance and animation adapter',uuid='e73219a7-2b3b-45b0-8e4f-7ff851655299',
-        version=[0,1,4],min_engine_version=[1,26,60]),modules=[
-        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,4])]))
+        version=[0,1,5],min_engine_version=[1,26,60]),modules=[
+        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,5])]))

@@ -22,8 +22,8 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
-            dict(value=i,label=v) for i,v in enumerate(['Automatic (active pack)','Undead Apocalypse','Vanilla','Actions & Stuff 1.13 (local)'])],
-            description='Automatic keeps the active renderer with standard texture replacements and compatible emissive maps. Actions requires the local template and active original pack.')
+            dict(value=i,label=v) for i,v in enumerate(['Automatic (active pack)','Undead Apocalypse','Vanilla','Actions & Stuff 1.13 (local)','Texture only'])],
+            description='Automatic uses compact Tissou variants. Texture only preserves the active renderer. Actions requires the local template and active original pack.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':
