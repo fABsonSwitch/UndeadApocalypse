@@ -128,6 +128,14 @@ struct Director
         size = remaining = uint32_t(std::min<uint64_t>(500, count * (100 + stage * c.growthPercent) / 100));
         ++wave;
     }
+    uint64_t nextNight(const Config &c) const
+    {
+        uint64_t day = latest / 24000;
+        if (latest % 24000 >= c.nightStart + c.duration) ++day;
+        if (history.lastStartedDay) day = std::max(day, *history.lastStartedDay + 1);
+        auto offset = day > c.firstDay ? day - c.firstDay : 0;
+        return c.firstDay + (offset + c.interval - 1) / c.interval * c.interval;
+    }
     bool update(uint64_t time, uint64_t worldSeed, bool eligible, const Config &c)
     {
         auto day = time / 24000, hour = time % 24000;

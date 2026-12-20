@@ -11,6 +11,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--private',action='store_true',help='Include locally staged skins and voices for personal use only')
 parser.add_argument('--undead',type=Path,help='Local Undead Nights 3.0.0 reference JAR')
 parser.add_argument('--actions',type=Path,help='Personal Actions & Stuff 1.13 resource archive')
+parser.add_argument('--awareness',type=Path,help='Local Zombie Awareness JAR with original blood texture')
 args=parser.parse_args()
 private=args.private
 if private and not args.undead:
@@ -41,13 +42,29 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     z.write('docs/TESTING.md','TESTING.md')
     z.write('docs/PARITY.md','PARITY.md')
     z.write('docs/JAVA_FIELDS.md','JAVA_FIELDS.md')
-    for name in ('manifest.json','particles/blood.json'):
-        z.write(Path('effects')/name,'resource_packs/ua_effects/'+name)
+    effects='resource_packs/ua_effects/'
+    z.write('effects/manifest.json',effects+'manifest.json')
+    particle=json.loads(Path('effects/particles/blood.json').read_bytes())
+    if private and args.awareness:
+        with ZipFile(args.awareness) as jar:
+            blood=jar.read('assets/zombieawareness/textures/entities/bloodx64.png')
+        z.writestr(effects+'textures/ua/bloodx64.png',blood)
+        effect=particle['particle_effect']
+        effect['description']['basic_render_parameters']={'material':'particles_blend','texture':'textures/ua/bloodx64'}
+        components=effect['components']
+        components['minecraft:emitter_rate_instant']['num_particles']=1
+        components.pop('minecraft:emitter_shape_disc')
+        components.pop('minecraft:particle_appearance_tinting')
+        components['minecraft:particle_appearance_billboard'].update(
+            size=[.95,.95],uv=dict(texture_width=64,texture_height=64,uv=[0,0],uv_size=[64,64]))
+    z.writestr(effects+'particles/blood.json',json.dumps(particle))
     if private:
         stage=Path('local/tzp')
         visual=Path('local/visuals')
         from visuals import generate
         generate(stage,visual)
+        # Standard Bedrock texture path for packs retaining vanilla zombie geometry.
+        z.write(visual/'textures/ua/base1633.png','resource_packs/ua_visuals/textures/entity/zombie/zombie.png')
         z.write(visual/'entity/zombie.entity.json','library/bundled.template')
         z.write(visual/'vanilla.template','library/vanilla.template')
         z.write(visual/'vanilla.template','resource_packs/ua_visuals/entity/zombie.entity.json')

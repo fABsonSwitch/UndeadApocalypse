@@ -51,6 +51,15 @@ int main()
     c.countWorldDays = false;
     CHECK(scale.update(24000 * 10 + 11500, false, c) && scale.partialDays == 1);
     c = Config{};
+    CHECK(ordinarySight(true,c) == 2 && ordinarySight(false,c) == 8);
+    Director schedule;
+    CHECK(schedule.nextNight(c) == 10);
+    schedule.latest = 10 * 24000 + 11500;
+    CHECK(schedule.nextNight(c) == 10);
+    schedule.history.lastStartedDay = 10;
+    CHECK(schedule.nextNight(c) == 20);
+    schedule.latest = 100 * 24000 + 23500;
+    CHECK(schedule.nextNight(c) == 110);
     Director sameDay;
     c.daytimeChancePercent = 100;
     CHECK(sameDay.update(246000, 1, true, c) && sameDay.random);

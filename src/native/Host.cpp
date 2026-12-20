@@ -132,6 +132,7 @@ struct Brain
     Memory memory;
     uint64_t retry = 0;
     bool pursuing = false;
+    unsigned failedPaths = 0;
     std::optional<BlockPos> obstacle;
     uint64_t since = 0;
     std::string material;
@@ -164,6 +165,8 @@ struct Session
     uint64_t micros = 0;
     bool throttled = false;
     uint64_t tick = 0, attempt = 0;
+    std::unordered_map<Id, Point> stepPositions;
+    uint64_t acceptedPaths = 0, rejectedPaths = 0;
     double daytimeCredit = 0;
     uint32_t sounds = 0;
     size_t turn = 0;
@@ -527,15 +530,15 @@ class Host
             auto &region = actor->getDimensionBlockSource();
             for (Actor *other : region.fetchEntities(nullptr, AABB{feet - extent, feet + extent}, true, false))
             {
-                if (other == actor || !other->isAlive() || !w.state.members.contains(uid(*other)) ||
-                    other->getFeetPos().x == feet.x) continue;
+                if (other == actor || !other->isAlive() || !w.state.members.contains(uid(*other))) continue;
+                if (other->getFeetPos().y > feet.y + .05f) continue;
                 auto velocity = actor->getPosDelta();
                 auto seed = mix(id ^ w.tick);
                 float impulse = climbImpulse(seed, cfg.climbStrengthPercent, false);
                 velocity.x += impulse * (int(seed % 3) - 1) / 20.f;
                 velocity.z += impulse * (int((seed / 3) % 3) - 1) / 20.f;
                 velocity.y = actor->getStatusFlag(ActorFlags::Baby) ? impulse * 2 : impulse;
-                actor->lerpMotion(velocity);
+                if (velocity.y > actor->getPosDelta().y) actor->lerpMotion(velocity);
                 break;
             }
         }
@@ -698,7 +701,8 @@ class Host
             if (blind && !b.pursuing && a->mTargetId->rawID != -1)
                 for (auto *player : players)
                     if (uid(*player) == a->mTargetId->rawID &&
-                        point(player->getFeetPos()).distance2(point(a->getFeetPos())) > cfg.contactRadius * cfg.contactRadius)
+                        point(player->getFeetPos()).distance2(point(a->getFeetPos())) >
+                            std::pow(ordinarySight(player->isSneaking(), cfg), 2))
                     {
                         a->setTarget(nullptr);
                         break;
@@ -707,7 +711,7 @@ class Host
                 continue;
             auto p = point(a->getFeetPos());
             Player *visible = nullptr;
-            float radius = blind ? float(cfg.contactRadius) : float(cfg.sightRadius);
+            float radius = blind ? float(ordinarySight(false, cfg)) : float(cfg.sightRadius);
             float best = radius * radius;
             bool nearby = false;
             for (auto *player : players)
@@ -715,7 +719,8 @@ class Host
                 float d = p.distance2(point(player->getFeetPos()));
                 if (d <= cfg.simulationRadius * cfg.simulationRadius)
                     nearby = true;
-                if (d < best && a->canSee(player->getHeadPos(), ShapeType::Collision))
+                auto sight = blind ? ordinarySight(player->isSneaking(), cfg) : cfg.sightRadius;
+                if (d <= sight * sight && d < best && a->canSee(player->getHeadPos(), ShapeType::Collision))
                 {
                     best = d;
                     visible = player;
@@ -753,6 +758,15 @@ class Host
                     continue;
                 }
                 auto dest = b.memory.goal;
+                // Approach distant cues in loaded segments and shorten the next leg after a rejected path.
+                float length = std::sqrt(p.distance2(dest));
+                float reach = b.failedPaths ? 6.f : 14.f;
+                if (length > reach)
+                {
+                    float t = reach / length;
+                    dest = {p.x + t * (dest.x - p.x), p.y + t * (dest.y - p.y), p.z + t * (dest.z - p.z)};
+                }
+                bool accepted = false;
                 auto &region = a->getDimensionBlockSource();
                 BlockPos check{int(std::floor(dest.x)), int(std::floor(dest.y)), int(std::floor(dest.z))};
                 if (region.hasChunksAt(check, 0, false))
@@ -760,8 +774,27 @@ class Host
                     auto nav = a->getEntityContext().tryGetComponent<NavigationComponent>();
                     if (nav && nav->mNavigation.get())
                     {
-                        nav->mNavigation.get()->moveTo(*nav, static_cast<Mob &>(*a), Vec3{dest.x, dest.y, dest.z}, 1.f);
+                        for (int offset : {0, -1, 1, -2, 2, -3, 3})
+                        {
+                            int y = check.y + offset;
+                            if (!region.isSolidBlockingBlock(check.x, y - 1, check.z) ||
+                                !region.getBlock(BlockPos{check.x, y, check.z}).isAir() ||
+                                !region.getBlock(BlockPos{check.x, y + 1, check.z}).isAir()) continue;
+                            accepted = nav->mNavigation.get()->moveTo(*nav, static_cast<Mob &>(*a),
+                                                                     Vec3{dest.x, float(y), dest.z}, 1.f);
+                            break;
+                        }
                     }
+                }
+                if (accepted)
+                {
+                    ++w.acceptedPaths;
+                    b.failedPaths = 0;
+                }
+                else
+                {
+                    ++w.rejectedPaths;
+                    ++b.failedPaths;
                 }
             }
             if (managed && (w.state.director.active || member->second.variant == "demolition"))
@@ -769,7 +802,7 @@ class Host
             if (privateAssets && cfg.publishSkinId && b.obstacle && !b.swinging)
                 b.swinging = publish(*a, ActorDataIDs::MarkVariant, 0, 31701);
             ++paths;
-            b.retry = w.tick + cfg.pathDelay;
+            b.retry = w.tick + (b.failedPaths == 1 ? std::min(6u, cfg.pathDelay) : cfg.pathDelay);
         }
     }
 
@@ -926,7 +959,9 @@ class Host
                 std::to_string(d.wave) + " | pending " + std::to_string(d.active ? d.remaining : 0) + " | managed " +
                 std::to_string(world->state.members.size()) + " | tracked " + std::to_string(world->brains.size()) +
                 " | attempts " + std::to_string(d.attempts) + " | spawned " + std::to_string(d.successes) +
-                " | unavailable " + std::to_string(world->absent.size()));
+                " | unavailable " + std::to_string(world->absent.size()) +
+                " | paths accepted/rejected " + std::to_string(world->acceptedPaths) + "/" + std::to_string(world->rejectedPaths) +
+                " | next Day " + std::to_string(d.nextNight(cfg)));
         });
         cmd.overload().text("stop").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
@@ -952,15 +987,19 @@ class Host
             cfg.debug = !cfg.debug;
             out.success(cfg.debug ? "Logging enabled" : "Logging disabled");
         });
-        cmd.overload().text("next").execute([this](CommandOrigin const &, CommandOutput &out) {
+        cmd.overload().text("next").execute([this](CommandOrigin const &origin, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active() || !cfg.hordes) return out.error("Hordes inactive");
             auto &d = world->state.director;
-            auto day = d.latest / 24000;
-            if (d.latest % 24000 >= cfg.nightStart + cfg.duration) ++day;
-            if (d.history.lastStartedDay) day = std::max(day, *d.history.lastStartedDay + 1);
-            auto offset = day > cfg.firstDay ? day - cfg.firstDay : 0;
-            out.success("Scheduled day " + std::to_string(cfg.firstDay + (offset + cfg.interval - 1) / cfg.interval * cfg.interval));
+            auto response = "Next Undead Night | Day " + std::to_string(d.nextNight(cfg)) +
+                            " | tick " + std::to_string(cfg.nightStart);
+            auto *actor = origin.getEntity();
+            if (actor && actor->isPlayer())
+            {
+                static_cast<Player &>(*actor).sendMessage(response);
+                out.success("Schedule sent to chat");
+            }
+            else out.success(response);
         });
         for (std::string name : {"start", "night", "horde"})
         {
@@ -1054,14 +1093,22 @@ class Host
                 if (zombie(*actor) && actor->isAlive())
                     w.track(uid(*actor));
         }
+        if (w.tick % 200 == 0)
+            std::erase_if(w.stepPositions, [&](auto const &entry) {
+                return std::none_of(players.begin(), players.end(), [&](auto *p) { return uid(*p) == entry.first; });
+            });
         unsigned scents = 0;
         for (auto *p : players)
         {
             auto pos = point(p->getFeetPos());
             if ((w.tick + mix(uid(*p))) % 10 == 0)
             {
-                auto vel = p->getPosDelta();
-                if (p->isOnGround() && vel.x * vel.x + vel.z * vel.z > .0025f && !silentMovement(*p))
+                auto [it, fresh] = w.stepPositions.try_emplace(uid(*p), pos);
+                auto previous = it->second;
+                it->second = pos;
+                previous.y = pos.y;
+                float moved = previous.distance2(pos);
+                if (!fresh && p->isOnGround() && moved > .01f && moved < 64 && !silentMovement(*p))
                     noise(*p, pos, Cause::Steps, p->isSprinting() ? cfg.sprintRadius : cfg.stepRadius, 1);
                 if (cfg.scent && scents < cfg.scentBudget && p->getHealth() < p->getMaxHealth())
                 {

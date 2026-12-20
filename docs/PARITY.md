@@ -1,5 +1,9 @@
 # Undead Apocalypse parity and compatibility
 
+## Dev.7 gameplay evidence and follow-up
+
+The host confirmed random and manual night spawning, sound and red text, status, stop and clear. The Day 50 clip shows standard green zombies at the pillar. Smooth Moves was first in the world resource list. Client render precedence is unresolved. The private build now also serves the original unnumbered Tissou texture at the vanilla zombie path. The original Zombie Awareness 64px injury mark replaces the scattered particles in personal builds. Standing sight defaults to eight blocks and stealth contact to two. Path acceptance counters measure native requests, not arrival. Pillar ascent, appearance variation and scent investigation still need runtime evidence.
+
 ## Development after dev.5
 
 The native host uses GameEvents.java contact bounds and alternating ticks for managed climbers. Slow falling, progression tuning, live navigation and P2P remain unverified or incomplete. Natural daytime spawning uses provisional limits of 1–6 per minute over 100 days and a tracked population cap of 24. Crouch and wool gate step and jump signals. Wool breaking is filtered. Bounded wool occlusion, native target suppression and blood particles are implemented with gameplay acceptance pending. Private packages import the original horde scream from the local JAR. Audio playback and render compatibility await acceptance.

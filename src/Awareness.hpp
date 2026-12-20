@@ -64,6 +64,12 @@ inline unsigned demolitionTicks(std::string_view name, unsigned tier)
     return 0;
 }
 
+inline unsigned ordinarySight(bool sneaking, const Config &cfg)
+{
+    if (sneaking && cfg.crouchStealth) return cfg.contactRadius;
+    return std::max(cfg.contactRadius, cfg.standingSight);
+}
+
 struct Signal
 {
     Point pos;
@@ -79,7 +85,8 @@ struct Memory
     float priority = 0;
     bool remember(const Signal &s, uint64_t tick, uint32_t duration)
     {
-        if (tick < expires && (s.born < seen || (s.born == seen && s.priority <= priority)))
+        if (tick < expires && (s.born < seen || (s.born == seen && s.priority <= priority) ||
+                              (s.priority < priority && s.born - seen < 20)))
             return false;
         goal = s.pos;
         expires = tick + duration;

@@ -10,6 +10,7 @@ p.add_argument('file',type=Path)
 p.add_argument('--source',type=Path)
 p.add_argument('--undead',type=Path)
 p.add_argument('--actions',type=Path)
+p.add_argument('--awareness',type=Path)
 args=p.parse_args()
 with ZipFile(args.file) as z:
     names=set(z.namelist())
@@ -53,6 +54,13 @@ with ZipFile(args.file) as z:
     else:
         rp='resource_packs/ua_visuals/'
         assert read(rp+'entity/zombie.entity.json')==read('library/vanilla.template')
+        assert z.read(rp+'textures/entity/zombie/zombie.png')==z.read(rp+'textures/ua/base1633.png')
+        if args.awareness:
+            with ZipFile(args.awareness) as jar:
+                assert z.read('resource_packs/ua_effects/textures/ua/bloodx64.png')==jar.read('assets/zombieawareness/textures/entities/bloodx64.png')
+            components=read('resource_packs/ua_effects/particles/blood.json')['particle_effect']['components']
+            assert components['minecraft:emitter_rate_instant']['num_particles']==1
+            assert 'minecraft:emitter_shape_disc' not in components
         rc=read(rp+'render_controllers/ua.render_controllers.json')['render_controllers']
         anim=read(rp+'animations/ua.animation.json')['animations']
         assert len(anim)==9
