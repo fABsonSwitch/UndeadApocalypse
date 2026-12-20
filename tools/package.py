@@ -9,7 +9,11 @@ from zipfile import ZipFile,ZIP_DEFLATED
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--private',action='store_true',help='Include locally staged skins and voices for personal use only')
-private=parser.parse_args().private
+parser.add_argument('--undead',type=Path,help='Local Undead Nights 3.0.0 reference JAR')
+args=parser.parse_args()
+private=args.private
+if private and not args.undead:
+    parser.error('Personal package requires --undead <Undead Nights JAR>')
 src=Path('bin/UndeadApocalypse')
 manifest=json.loads((src/'manifest.json').read_text())
 assert manifest['name']=='UndeadApocalypse' and manifest['platform']=='client'
@@ -44,12 +48,21 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         z.write(visual/'entity/zombie.entity.json','library/bundled.template')
         z.write(visual/'vanilla.template','library/vanilla.template')
         audio=stage/'TissouAudio'
-        z.write(audio/'sounds/sound_definitions.json','library/audio.template')
+        definitions=json.loads((audio/'sounds/sound_definitions.json').read_bytes())
+        with ZipFile(args.undead) as jar:
+            scream=jar.read('assets/undeadnights/sounds/horde_scream.ogg')
+        assert scream.startswith(b'OggS')
+        definitions['sound_definitions']['ua.horde']={'category':'hostile','sounds':[{'name':'sounds/ua/horde_scream'}]}
+        z.writestr('library/audio.template',json.dumps(definitions))
+        z.writestr('resource_packs/ua_audio/sounds/ua/horde_scream.ogg',scream)
         for folder,pack in [(audio,'ua_audio'),(visual,'ua_visuals')]:
             for file in sorted(folder.rglob('*')):
                 name=file.relative_to(folder).as_posix()
                 if file.is_file() and file.suffix in ('.ogg','.json','.png') and name!='entity/zombie.entity.json':
-                    z.write(file,'resource_packs/'+pack+'/'+name)
+                    if name=='sounds/sound_definitions.json':
+                        z.writestr('resource_packs/'+pack+'/'+name,json.dumps(definitions))
+                    else:
+                        z.write(file,'resource_packs/'+pack+'/'+name)
 with ZipFile(out) as z:
     assert z.testzip() is None
 out.with_suffix('.zip.sha256').write_text(hashlib.sha256(out.read_bytes()).hexdigest()+'  '+out.name+'\n')

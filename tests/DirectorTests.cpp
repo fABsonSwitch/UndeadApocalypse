@@ -14,6 +14,16 @@ using namespace undead;
 int main()
 {
     Config c;
+    CHECK(woolSurface("minecraft:white_wool") && woolSurface("minecraft:red_carpet"));
+    CHECK(!woolSurface("minecraft:stone"));
+    for (int seed = 0; seed < 100; ++seed)
+    {
+        auto force = climbImpulse(seed, 100, false);
+        CHECK(force >= 0 && force <= .16f);
+        CHECK(climbImpulse(seed, 100, true) == force * 2);
+    }
+    CHECK(daytimeRate(0,c) == 1 && daytimeRate(50,c) == 3.5);
+    CHECK(daytimeRate(100,c) == 6 && daytimeRate(101,c) == 6);
     SpeedScale scale;
     CHECK(!scale.update(11499, true, c));
     CHECK(scale.update(11500, true, c));

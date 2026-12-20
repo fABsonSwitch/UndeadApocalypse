@@ -2,7 +2,7 @@
 
 Read BUILD.json for the revision. Verify the ZIP against its adjacent SHA-256 file. Close Minecraft. Extract the archive into LeviLauncher/Instances/TACZ Instance/mods/UndeadApocalypse so manifest.json sits directly beside UndeadApocalypse.dll. Preserve config.json and world saves. Use Minecraft 1.26.60.5 and LeviLamina 26.60.14 x64 client. Optional ModMenuBE 0.3.0 and TACZ 1.2.0-beta.3 enable their integrations.
 
-Public ZIPs omit private media. To create a personal ZIP from a checkout of the BUILD.json commit, extract the public ZIP into bin/UndeadApocalypse. With Python and Pillow installed, run python tools/menu.py, python tools/import_tzp.py "path/to/TZP_1.20.1_2.7.zip", then python tools/package.py --private. Install the resulting single local ZIP. Keep it private.
+Public ZIPs omit private media. To create a personal ZIP from a checkout of the BUILD.json commit, extract the public ZIP into bin/UndeadApocalypse. With Python and Pillow installed, run python tools/menu.py, python tools/import_tzp.py "path/to/TZP_1.20.1_2.7.zip", then python tools/package.py --private --undead "path/to/UndeadNights-3.0.0-Fabric-mc26.4.jar". Install the resulting single local ZIP. Keep it private.
 
 ## Operator checks for this revision
 
@@ -10,6 +10,7 @@ Use a disposable Overworld with cheats, Normal difficulty, open ground and a Sur
 
 | Command | Pass | Failure |
 |---|---|---|
+| /undead spawning rate | Configured daytime target per minute | Missing or incorrect rate | 
 | /undead help then /undead status | Command list and world counters appear | Unknown command or missing counters |
 | /undead next | Fresh Day 0 reports Day 10 | Wrong milestone |
 | /undead horde then /undead status | One group, red message on first success, spawned rises and pending falls | Message at zero successes or no visible group |

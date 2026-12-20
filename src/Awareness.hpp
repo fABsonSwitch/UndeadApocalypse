@@ -5,6 +5,20 @@
 
 namespace undead
 {
+inline bool woolSurface(std::string_view name)
+{
+    auto ends = [name](std::string_view suffix) {
+        return name.size() >= suffix.size() && name.substr(name.size() - suffix.size()) == suffix;
+    };
+    return name == "minecraft:wool" || ends("_wool") || name == "minecraft:carpet" || ends("_carpet");
+}
+
+inline float climbImpulse(uint64_t seed, unsigned strength, bool baby)
+{
+    float roll = float(mix(seed) % 1000000) / 1000000.f;
+    return std::min(.16f, roll) * (strength / 100.f) * (baby ? 2.f : 1.f);
+}
+
 enum class Cause
 {
     Steps,

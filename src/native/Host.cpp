@@ -2,6 +2,7 @@
 #include "Resources.hpp"
 #include "Storage.hpp"
 #include <deque>
+#include <mc/network/packet/PlaySoundPacket.h>
 #include <ll/api/command/CommandHandle.h>
 #include <ll/api/command/CommandRegistrar.h>
 #include <ll/api/event/EventBus.h>
@@ -145,6 +146,7 @@ struct Session
     uint32_t overworldPlayers = 0;
     Field field;
     uint64_t tick = 0, attempt = 0;
+    double daytimeCredit = 0;
     uint32_t sounds = 0;
     size_t turn = 0;
     bool dirty = false;
@@ -337,7 +339,21 @@ class Host
         instance->addModifier(std::move(modifier), value.mContext.get());
     }
 
-    bool spawn(Player &target, std::vector<Player *> const &players)
+    void scream(Player &viewer)
+    {
+        if (!privateAssets || !cfg.hordeSound || !cfg.tissouAudio) return;
+        auto center = viewer.getFeetPos();
+        PlaySoundPacket packet;
+        packet.mName = "ua.horde";
+        packet.mPos = BlockPos{int(std::floor(center.x * 8)), int(std::floor(center.y * 8)), int(std::floor(center.z * 8))};
+        packet.mVolume = 4.f * cfg.volumePercent / 100.f;
+        packet.mPitch = 1.f;
+        packet.mLoopCount = 0;
+        packet.mBypassListenerRangeCheck = true;
+        packet.sendTo(viewer);
+    }
+
+    bool spawn(Player &target, std::vector<Player *> const &players, bool natural = false)
     {
         auto &w = *world;
         auto &level = target.getLevel();
@@ -374,6 +390,16 @@ class Host
             if (!mob)
                 return false;
             auto key = uid(*mob);
+            if (!mob->isAlive() || !zombie(*mob))
+            {
+                mob->remove();
+                return false;
+            }
+            if (natural)
+            {
+                w.track(key);
+                return true;
+            }
             mob->addTag("ua_horde");
             mob->addTag("ua_variant_" + v.name);
             auto speed =
@@ -406,6 +432,48 @@ class Host
 
     // Only a sustained approach to the same door or pane can open a breach.
     // The fixed material set never includes container blocks or iron doors.
+    bool silentMovement(Player &player)
+    {
+        if (cfg.crouchStealth && player.isSneaking()) return true;
+        if (!cfg.woolStealth) return false;
+        auto feet = player.getFeetBlockPos();
+        auto &region = player.getDimensionBlockSource();
+        if (woolSurface(region.getBlock(feet).getTypeName())) return true;
+        --feet.y;
+        return woolSurface(region.getBlock(feet).getTypeName());
+    }
+
+    void climb(Level &level, uint64_t day)
+    {
+        if (!cfg.hordeClimbing || day < cfg.climbStartDay) return;
+        auto &w = *world;
+        float reach = .225f * cfg.climbStrengthPercent / 100.f;
+        for (auto const &[id, member] : w.state.members)
+        {
+            if ((w.tick + id) % 2) continue;
+            auto brain = w.brains.find(id);
+            if (brain == w.brains.end() || brain->second.obstacle) continue;
+            auto *actor = level.fetchEntity(ActorUniqueID{id}, false);
+            if (!actor || !actor->isAlive() || !overworld(*actor) || !zombie(*actor)) continue;
+            auto feet = actor->getFeetPos();
+            Vec3 extent{reach, .225f, reach};
+            auto &region = actor->getDimensionBlockSource();
+            for (Actor *other : region.fetchEntities(nullptr, AABB{feet - extent, feet + extent}, true, false))
+            {
+                if (other == actor || !other->isAlive() || !w.state.members.contains(uid(*other)) ||
+                    other->getFeetPos().x == feet.x) continue;
+                auto velocity = actor->getPosDelta();
+                auto seed = mix(id ^ w.tick);
+                float impulse = climbImpulse(seed, cfg.climbStrengthPercent, false);
+                velocity.x += impulse * (int(seed % 3) - 1) / 20.f;
+                velocity.z += impulse * (int((seed / 3) % 3) - 1) / 20.f;
+                velocity.y = actor->getStatusFlag(ActorFlags::Baby) ? impulse * 2 : impulse;
+                actor->lerpMotion(velocity);
+                break;
+            }
+        }
+    }
+
     void obstacle(Mob &mob, Brain &b, Member const &member)
     {
         auto &w = *world;
@@ -627,8 +695,13 @@ class Host
             world->dirty = true;
             out.success("Further waves stopped. Spawned zombies remain.");
         });
+        cmd.overload().text("spawning").text("rate").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active() || !cfg.naturalDaytime) return out.error("Daytime spawning inactive");
+            out.success("Daytime spawns/min " + std::to_string(daytimeRate(world->state.director.latest / 24000, cfg)));
+        });
         cmd.overload().text("help").execute([](CommandOrigin const &, CommandOutput &out) {
-            out.success("/undead help | status | next | night | start | horde | stop | debug");
+            out.success("/undead help | status | next | night | start | horde | stop | debug | spawning rate");
         });
         cmd.overload().text("debug").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
@@ -729,7 +802,7 @@ class Host
             if ((w.tick + mix(uid(*p))) % 10 == 0)
             {
                 auto vel = p->getPosDelta();
-                if (p->isOnGround() && vel.x * vel.x + vel.z * vel.z > .0025f)
+                if (p->isOnGround() && vel.x * vel.x + vel.z * vel.z > .0025f && !silentMovement(*p))
                     noise(*p, pos, Cause::Steps, p->isSprinting() ? cfg.sprintRadius : cfg.stepRadius, 1);
                 if (cfg.scent && scents < cfg.scentBudget && p->getHealth() < p->getMaxHealth())
                 {
@@ -762,7 +835,15 @@ class Host
             w.save();
 
         }
+        if (cfg.naturalDaytime && time % 24000 < 12000 && !players.empty() &&
+            w.brains.size() < cfg.daytimePopulationCap && w.tick % 20 == 0)
+        {
+            w.daytimeCredit = std::min(1.99, w.daytimeCredit + daytimeRate(day, cfg) / 60.);
+            if (w.daytimeCredit >= 1 && spawn(*players[w.turn++ % players.size()], players, true))
+                w.daytimeCredit -= 1;
+        }
         think(level, players);
+        if (!players.empty()) climb(level, day);
         auto limit = d.budget(uint32_t(w.state.members.size()), cfg);
         if (limit && !players.empty())
         {
@@ -777,9 +858,13 @@ class Host
                 ++d.attempts;
                 if (spawn(p, players))
                 {
-                    if (d.successes == 1 && cfg.warnings)
+                    if (d.successes == 1)
                         for (auto *recipient : players)
-                            recipient->sendMessage(d.random ? "§cA horde spawned!" : "§cA horde has spawned!");
+                        {
+                            if (cfg.warnings)
+                                recipient->sendMessage(d.random ? "§cA horde spawned!" : "§cA horde has spawned!");
+                            scream(*recipient);
+                        }
                     --limit;
                     ++counts[uid(p)];
                 }
@@ -857,10 +942,12 @@ class Host
                 noise(a, point(a.getPosition()), Cause::Explosion, cfg.explosionRadius, 7);
         });
         listen<PlayerJumpEvent>([this](PlayerJumpEvent &e) {
+            if (!active() || !overworld(e.self()) || silentMovement(e.self())) return;
             noise(e.self(), point(e.self().getFeetPos()), Cause::Jump, cfg.sprintRadius, 2);
         });
         listen<PlayerDestroyBlockEvent>([this](PlayerDestroyBlockEvent &e) {
-            if (!e.isCancelled())
+            if (!e.isCancelled() && active() && overworld(e.self()) &&
+                !(cfg.woolStealth && woolSurface(e.self().getDimensionBlockSource().getBlock(e.pos()).getTypeName())))
                 noise(e.self(), center(e.pos()), Cause::Break, cfg.miningRadius, 3);
         });
         listen<PlayerPlacedBlockEvent>([this](PlayerPlacedBlockEvent &e) {

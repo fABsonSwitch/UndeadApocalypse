@@ -1,5 +1,9 @@
 # Undead Apocalypse parity and compatibility
 
+## Development after dev.5
+
+The native host uses GameEvents.java contact bounds and alternating ticks for managed climbers. Slow falling, progression tuning, live navigation and P2P remain unverified or incomplete. Natural daytime spawning uses provisional limits of 1–6 per minute over 100 days and a tracked population cap of 24. Crouch and wool gate step and jump signals. Wool breaking is filtered. Occlusion, native target suppression and blood decals remain open. Private packages import the original horde scream from the local JAR. Audio playback and render compatibility await acceptance.
+
 ## Evidence and scope
 
 Development build 0.1.0 for the Windows x64 integrated server. The user confirmed world entry, status and a manual horde. Sounds and daylight protection appeared functional. Skins failed in the reported session. The new client definition version requires live verification. “Native” below means compiled and linked. “Test” means an offline C++ test. “Staged” means files generated and examined locally. Nothing in this table is a 1.0.0 sign-off.

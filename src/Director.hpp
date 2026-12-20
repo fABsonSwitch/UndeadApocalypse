@@ -46,6 +46,12 @@ struct SpeedScale
     }
 };
 
+inline double daytimeRate(uint64_t day, Config const &cfg)
+{
+    double progress = std::min(1., double(day) / cfg.daytimeProgressDays);
+    return cfg.daytimeMinPerMinute + (double(cfg.daytimeMaxPerMinute) - cfg.daytimeMinPerMinute) * progress;
+}
+
 struct Point
 {
     float x{}, y{}, z{};

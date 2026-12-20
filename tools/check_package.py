@@ -8,6 +8,7 @@ from zipfile import ZipFile
 p=argparse.ArgumentParser()
 p.add_argument('file',type=Path)
 p.add_argument('--source',type=Path)
+p.add_argument('--undead',type=Path)
 args=p.parse_args()
 with ZipFile(args.file) as z:
     names=set(z.namelist())
@@ -75,5 +76,7 @@ with ZipFile(args.file) as z:
                 count+=1
             assert count==1633
             expected={source.read(f) for f in files if f.endswith('.ogg')}
+            with ZipFile(args.undead) as jar:
+                expected.add(jar.read('assets/undeadnights/sounds/horde_scream.ogg'))
             assert expected=={z.read(f) for f in names if f.endswith('.ogg')}
     print('Verified',len(names),'files,',len(opts),'options, and exact DLL match')
