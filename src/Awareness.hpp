@@ -1,0 +1,91 @@
+#pragma once
+#include "Director.hpp"
+#include <array>
+#include <unordered_map>
+
+namespace undead {
+enum class Cause { Steps, Break, Scent, Light, Group, Shot, Reload, Impact, Melee, Jump };
+inline float shotRadius(int distance,bool silent,const Config& c){
+ if(!c.enabled||!c.sound||!c.tacz||distance<=0)return 0;
+ auto scale=silent&&c.suppressors?c.suppressedPercent:100;
+ return std::min(160.f,distance*c.gunshotPercent/100.f)*scale/100.f;
+}
+struct Signal{
+ Point pos;
+ Cause type;
+ int64_t source;
+ float radius,priority;
+ uint64_t born,expires;
+};
+struct Memory {
+ Point goal{};
+ uint64_t expires=0,seen=0;
+ float priority=0;
+ bool remember(const Signal& s,uint64_t tick,uint32_t duration){
+  if(tick<expires && (s.born<seen || (s.born==seen && s.priority<=priority)))return false;
+  goal=s.pos;expires=tick+duration;seen=s.born;priority=s.priority;
+  return true;
+ }
+};
+
+// Server-owned overworld index. Each active cell has a fixed upper bound and
+// the insertion ring owns the eviction order, even across long teleports.
+class Field {
+ static constexpr size_t capacity=512;
+ struct Cell {std::vector<size_t> indices;};
+ std::unordered_map<uint64_t,Cell> cells;
+ std::array<Signal,capacity> ring{};
+ size_t cursor=0;
+ static int coord(float x){return static_cast<int>(std::floor(x/64.f));}
+ static uint64_t key(int x,int z){return (uint64_t(uint32_t(x))<<32)|uint32_t(z);}
+ static uint64_t key(Point p){return key(coord(p.x),coord(p.z));}
+ void erase(size_t id){
+  auto& old=ring[id];
+  if(!old.expires)return;
+  auto it=cells.find(key(old.pos));
+  auto& a=it->second.indices;
+  a.erase(std::find(a.begin(),a.end(),id));
+  if(a.empty())cells.erase(it);
+  old.expires=0;
+ }
+public:
+ size_t cellCount()const{return cells.size();}
+ void emit(Signal s){
+  if(!(s.radius>0)||s.expires<=s.born)return;
+  s.radius=std::min(160.f,s.radius);
+  auto k=key(s.pos);
+  size_t slot=cursor;
+  if(auto i=cells.find(k);i!=cells.end()){
+   auto& ids=i->second.indices;
+   for(auto id:ids){
+    auto& a=ring[id];
+    if(a.type==s.type && a.source==s.source && s.born<=a.born+6 && a.pos.distance2(s.pos)<=9){
+     a=s;return;
+    }
+   }
+   if(ids.size()>=32){
+    slot=*std::min_element(ids.begin(),ids.end(),[&](auto a,auto b){return ring[a].expires<ring[b].expires;});
+   }
+  }
+  if(slot==cursor)cursor=(cursor+1)%capacity;
+  erase(slot);ring[slot]=s;cells[k].indices.push_back(slot);
+ }
+ std::optional<Signal> best(Point p,uint64_t tick) const {
+  float score=0;
+  std::optional<Signal> result;
+  for(int x=coord(p.x-160);x<=coord(p.x+160);++x)
+   for(int z=coord(p.z-160);z<=coord(p.z+160);++z){
+    auto it=cells.find(key(x,z));
+    if(it==cells.end())continue;
+    for(auto id:it->second.indices){
+     auto& s=ring[id];if(tick>=s.expires||tick<s.born)continue;
+     float d=p.distance2(s.pos)/(s.radius*s.radius);
+     if(d>=1)continue;
+     float value=s.priority*(1-d)*float(s.expires-tick)/float(s.expires-s.born);
+     if(value>score){score=value;result=s;}
+    }
+   }
+  return result;
+ }
+};
+}

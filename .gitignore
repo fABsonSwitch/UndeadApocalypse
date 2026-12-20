@@ -1,0 +1,7 @@
+/build*/
+/.xmake/
+/bin/
+/dist/
+/local/
+__pycache__/
+*.pyc

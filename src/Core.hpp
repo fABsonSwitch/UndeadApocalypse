@@ -5,8 +5,12 @@
 namespace undead {
 enum class AnimationMode { Automatic, Bundled, Vanilla };
 struct Config {
- uint32_t firstDay=10, interval=10, waveSize=50, activeCap=100;
- bool hordes=true, scent=true, sound=true, light=true, tacz=true, emissive=true, preserveEyeColors=true, missingLimbs=true;
+#define NUMBER(group,name,value,min,max) uint32_t name=value;
+#define FLAG(group,name,value) bool name=value;
+#include "Settings.def"
+#undef FLAG
+#undef NUMBER
+ bool emissive=true, preserveEyeColors=true, missingLimbs=true;
  AnimationMode animation=AnimationMode::Automatic;
 };
 struct HordeState {

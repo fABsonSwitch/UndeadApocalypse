@@ -1,0 +1,51 @@
+#include "Awareness.hpp"
+#include <chrono>
+#include <iostream>
+using namespace undead;
+#define CHECK(x) do{ if(!(x)){std::cerr<<"Failed line "<<__LINE__<<std::endl;return 1;} }while(false)
+int main(){
+ Config c; Director d;
+ constexpr auto t=253000;
+ CHECK(!d.update(t-1,0,true,c));
+ CHECK(!d.update(t,0,false,c));
+ CHECK(d.update(t,0,true,c)&&d.remaining==50&&d.wave==1);
+ CHECK(d.budget(100,c)==0&&d.budget(99,c)==1&&d.budget(0,c)==2);
+ for(int i=0;i<50;++i)d.spawned(c);
+ CHECK(!d.update(t+599,0,true,c)&&d.remaining==0);
+ auto restored=d;
+ CHECK(restored.update(t+600,0,true,c)&&restored.wave==2);
+ CHECK(restored.update(t,0,true,c)&&!restored.active);
+ CHECK(!restored.update(t+601,0,true,c));
+ CHECK(d.update(t+10000,0,true,c)&&!d.active);
+ CHECK(!d.update(t+1,0,true,c));
+ CHECK(d.update(t+240000,0,true,c)&&d.size==55);
+ c.daytimeChancePercent=100;
+ CHECK(d.update(21*24000+6000,12,true,c)&&d.active);
+ CHECK(!d.update(21*24000+7000,12,true,c));
+ CHECK(d.update(21*24000+12000,12,true,c)&&!d.active);
+ CHECK(!d.update(30*24000+6000,12,true,c));
+ std::vector<Variant> v={{"a","z",0,1,1},{"b","z",20,999,1}};
+ CHECK(choose(v,19,1).name=="a"&&choose(v,20,1).name=="b");
+ Field f; Point p{-65,0,-64};
+ f.emit({p,Cause::Shot,1,shotRadius(64,true,c),5,1,21});
+ CHECK(!f.best({-20,0,-64},2));
+ f.emit({p,Cause::Shot,1,shotRadius(64,false,c),5,2,22});
+ CHECK(f.best({-20,0,-64},2)&&!f.best(p,22));
+ f.emit({p,Cause::Scent,2,20,1,3,40});
+ CHECK(f.best(p,4)->type==Cause::Shot&&f.best(p,24)->source==2);
+ Memory m;CHECK(m.remember(*f.best(p,4),4,40));
+ CHECK(!m.remember(*f.best(p,4),5,40)&&m.expires==44);
+ c.sound=false;CHECK(shotRadius(64,false,c)==0);
+ for(int i=0;i<3000;++i)f.emit({{i*128.f,0,0},Cause::Shot,i,64,4,0,200});
+ CHECK(f.cellCount()<=512);
+ Field scene;
+ for(int i=0;i<256;i++)scene.emit({candidate({},i,c),Cause::Shot,i,64,4,0,2000});
+ for(int n:{25,50,100,150,200}){
+  std::vector<Point> positions;
+  for(int j=0;j<n;++j)positions.push_back(candidate({},1234+j,c));
+  auto start=std::chrono::steady_clock::now();int hits=0;
+  for(int tick=0;tick<1000;++tick)for(auto pt:positions)hits+=scene.best(pt,tick).has_value();
+  std::cout<<n<<" agents: "<<std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count()/1000<<" us/pass, "<<hits<<" hits\n";
+  CHECK(hits==n*1000);
+ }
+}
