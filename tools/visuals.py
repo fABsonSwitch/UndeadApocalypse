@@ -112,7 +112,9 @@ def generate(stage,root,emissive=True):
             textures=['Array.ua_'+kind+'[math.clamp(query.skin_id > 0 ? query.skin_id : query.variant, 0, 1633)]'])
     animations=motion()
     aliases={k.rsplit('.',1)[1]:k for k in animations['animations']}
-    desc=dict(identifier='minecraft:zombie',geometry=dict(default='geometry.ua.zombie'),
+    # Bedrock chooses the compatible client definition with the highest
+    # min_engine_version. The pack header alone does not set that version.
+    desc=dict(identifier='minecraft:zombie',min_engine_version='1.26.60',geometry=dict(default='geometry.ua.zombie'),
               materials=materials,textures=textures,animations=aliases,enable_attachables=True,
               scripts=dict(animate=list(aliases),scale='query.is_baby ? 0.5 : 1.0',
                            pre_animation=[
@@ -130,5 +132,5 @@ def generate(stage,root,emissive=True):
     save(root/'render_controllers/ua.render_controllers.json',dict(format_version='1.8.0',render_controllers=controllers))
     save(root/'manifest.json',dict(format_version=2,header=dict(name='Undead Apocalypse Bundled',
         description='Private zombie appearance and animation adapter',uuid='e73219a7-2b3b-45b0-8e4f-7ff851655299',
-        version=[0,1,0],min_engine_version=[1,26,60]),modules=[
-        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,0])]))
+        version=[0,1,1],min_engine_version=[1,26,60]),modules=[
+        dict(type='resources',uuid='381edc4e-82cf-4fb7-a370-a85f0e836d91',version=[0,1,1])]))

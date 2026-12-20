@@ -39,6 +39,9 @@ with ZipFile(args.file) as z:
         anim=read(rp+'animations/ua.animation.json')['animations']
         assert len(anim)==9
         desc=read('library/bundled.template')['minecraft:client_entity']['description']
+        for template in ('bundled','vanilla'):
+            spec=read('library/'+template+'.template')['minecraft:client_entity']['description']
+            assert spec['min_engine_version']=='1.26.60'
         assert set(desc['animations'].values())==set(anim)
         assert set(desc['render_controllers'])==set(rc)
         for value in rc.values():

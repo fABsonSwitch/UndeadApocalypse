@@ -140,6 +140,7 @@ struct Session
     std::string id;
     fs::path file;
     World state;
+    uint32_t overworldPlayers = 0;
     Field field;
     uint64_t tick = 0, attempt = 0;
     uint32_t sounds = 0;
@@ -203,7 +204,20 @@ class Host
         auto stamp = fs::last_write_time(path);
         if (stamp == configTime)
             return;
-        auto next = parseConfig(readFile(path));
+        auto settings = readFile(path);
+        auto next = parseConfig(settings);
+        if (!settings.contains("dynamicSpeedScaling"))
+        {
+            // Migrate the old stock preset as a unit. Preserve edited profiles.
+            if (next.hordeSpeedPercent == 100 && next.eliteSpeedPercent == 115 &&
+                next.demolitionSpeedPercent == 95 && next.randomSpeedPercent == 5)
+                for (auto key : {"hordeSpeedPercent","eliteSpeedPercent","demolitionSpeedPercent","randomSpeedPercent"})
+                    settings.erase(key);
+            auto merged = defaults();
+            merged.update(settings);
+            next = parseConfig(merged);
+            writeFile(path, merged);
+        }
         cfg = next;
         variants = registry(cfg);
         configTime = stamp;
@@ -355,7 +369,7 @@ class Host
             mob->addTag("ua_horde");
             mob->addTag("ua_variant_" + v.name);
             auto speed =
-                v.speed *
+                v.speed * w.state.speed.multiplier(w.overworldPlayers, cfg) *
                 (1.f + (int(mix(seed + 9) % (2 * cfg.randomSpeedPercent + 1)) - int(cfg.randomSpeedPercent)) / 100.f);
             adjust(*mob, SharedAttributes::MOVEMENT_SPEED(), speed);
             if (cfg.swimmingBoost)
@@ -656,8 +670,13 @@ class Host
             return;
         }
         std::vector<Player *> players;
+        w.overworldPlayers = 0;
+        bool livingPlayer = false;
         level.forEachPlayer([&](Player &p) {
-            if (overworld(p) && p.isAlive() && !p.isSpectator() && !p.isCreative())
+            if (!overworld(p)) return true;
+            ++w.overworldPlayers;
+            livingPlayer |= p.isAlive() && !p.isSpectator();
+            if (p.isAlive() && !p.isSpectator() && !p.isCreative())
                 players.push_back(&p);
             return true;
         });
@@ -694,6 +713,7 @@ class Host
         if (time < 0)
             return;
         auto &d = w.state.director;
+        w.dirty |= w.state.speed.update(time, livingPlayer, cfg);
         auto last = d.history.lastStartedDay;
         if (d.update(time, worldKey(w.id), !players.empty(), cfg))
         {

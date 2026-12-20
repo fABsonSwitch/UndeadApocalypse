@@ -63,11 +63,17 @@ int main(int argc, char **argv)
         w.director.spawned(c);
     w.members[-987654321012345LL] = {234567891234567LL, 1.05f, 10, "horde"};
     w.breaches = 2;
+    w.speed = {21, 4, 5, true};
     writeFile(file, w.encode("a"));
     auto restored = World::decode("a", readFile(file));
     CHECK(restored.members.begin()->first == -987654321012345LL);
     CHECK(restored.members.begin()->second.owner == 234567891234567LL);
     CHECK(restored.breaches == 2);
+    CHECK(restored.speed.checkedDay == 21 && restored.speed.partialDays == 4 &&
+          restored.speed.bonusPercent == 5 && restored.speed.playerSeen);
+    auto legacy = readFile(file);
+    legacy.erase("speed");
+    CHECK(World::decode("a",legacy).speed.checkedDay == 0);
     CHECK(!restored.director.update(253001, 1, true, c));
     CHECK(restored.director.remaining == 33);
     CHECK(rejects([&] { World::decode("b", readFile(file)); }));

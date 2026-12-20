@@ -14,6 +14,22 @@ using namespace undead;
 int main()
 {
     Config c;
+    SpeedScale scale;
+    CHECK(!scale.update(11499, true, c));
+    CHECK(scale.update(11500, true, c));
+    CHECK(scale.multiplier(4, c) == 1.f && scale.partialDays == 0);
+    c.dynamicSpeedScaling = true;
+    c.speedGainPercent = 5;
+    c.speedPerExtraPlayerPercent = 2;
+    c.maxSpeedBonusPercent = 15;
+    CHECK(scale.update(24000 * 20 + 11500, true, c));
+    CHECK(scale.bonusPercent == 10 && scale.partialDays == 0);
+    CHECK(!scale.update(24000 * 20 + 11501, true, c));
+    CHECK(scale.multiplier(2, c) == 1.12f && scale.multiplier(10,c) == 1.15f);
+    CHECK(scale.update(11500, true, c) && scale.partialDays == 1);
+    c.countWorldDays = false;
+    CHECK(scale.update(24000 * 10 + 11500, false, c) && scale.partialDays == 1);
+    c = Config{};
     Director d;
     for (int i = -5000; i <= 5000; ++i)
         CHECK(appearanceSlot(i) >= 1 && appearanceSlot(i) <= 1633);
@@ -61,7 +77,7 @@ int main()
     Field scene;
     for (int i = 0; i < 256; i++)
         scene.emit({candidate({}, i, c), Cause::Shot, i, 64, 4, 0, 2000});
-    for (int n : {25, 50, 100, 150, 200})
+    for (int n : {10, 24, 25, 50, 100, 150, 200})
     {
         std::vector<Point> positions;
         for (int j = 0; j < n; ++j)

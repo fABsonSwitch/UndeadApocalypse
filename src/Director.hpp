@@ -7,6 +7,45 @@
 
 namespace undead
 {
+// Undead Nights checks one-based world days at 11500. The accumulated
+// bonus applies once at spawn and survives changes to the scaling interval.
+struct SpeedScale
+{
+    uint64_t checkedDay = 0;
+    uint32_t partialDays = 0, bonusPercent = 0;
+    bool playerSeen = false;
+
+    bool update(uint64_t time, bool livingPlayer, const Config &c)
+    {
+        bool changed = livingPlayer && !playerSeen && !c.countWorldDays;
+        playerSeen |= livingPlayer;
+        auto day = time / 24000 + 1;
+        if (time % 24000 < 11500 || day == checkedDay)
+            return changed;
+        auto elapsed = checkedDay && day > checkedDay ? day - checkedDay : 1;
+        checkedDay = day;
+        auto days = c.countWorldDays ? elapsed : uint64_t(playerSeen);
+        playerSeen = false;
+        if (c.dynamicSpeedScaling && days)
+        {
+            auto total = days + partialDays;
+            auto steps = total / c.speedIntervalDays;
+            partialDays = uint32_t(total % c.speedIntervalDays);
+            bonusPercent = uint32_t(std::min<uint64_t>(c.maxSpeedBonusPercent,
+                bonusPercent + steps * c.speedGainPercent));
+        }
+        return true;
+    }
+
+    float multiplier(uint32_t players, const Config &c) const
+    {
+        if (!c.dynamicSpeedScaling) return 1.f;
+        auto extra = players > 1 ? players - 1 : 0;
+        auto total = bonusPercent + uint64_t(extra) * c.speedPerExtraPlayerPercent;
+        return 1.f + std::min<uint64_t>(total, c.maxSpeedBonusPercent) / 100.f;
+    }
+};
+
 struct Point
 {
     float x{}, y{}, z{};

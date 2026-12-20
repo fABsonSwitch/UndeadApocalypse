@@ -75,6 +75,7 @@ struct Member
 struct World
 {
     Director director;
+    SpeedScale speed;
     uint32_t breaches = 0;
     std::map<int64_t, Member> members;
     Json encode(std::string const &id) const
@@ -86,6 +87,8 @@ struct World
                   {"next", d.next},       {"latest", d.latest},
                   {"wave", d.wave},       {"remaining", d.remaining},
                   {"size", d.size},       {"members", members}};
+        j["speed"] = {{"day",speed.checkedDay},{"partial",speed.partialDays},
+                      {"bonus",speed.bonusPercent},{"seen",speed.playerSeen}};
         if (d.history.lastStartedDay)
             j["last"] = *d.history.lastStartedDay;
         return j;
@@ -95,6 +98,16 @@ struct World
         if (j.at("schema") != 1 || j.at("world") != id)
             throw std::invalid_argument("World file mismatch");
         World w;
+        if (j.contains("speed"))
+        {
+            auto &s = j.at("speed");
+            s.at("day").get_to(w.speed.checkedDay);
+            s.at("partial").get_to(w.speed.partialDays);
+            s.at("bonus").get_to(w.speed.bonusPercent);
+            s.at("seen").get_to(w.speed.playerSeen);
+            if (w.speed.partialDays >= 80000 || w.speed.bonusPercent > 500)
+                throw std::invalid_argument("Invalid speed checkpoint");
+        }
         auto &d = w.director;
         w.breaches = j.value("breaches", 0u);
         if (j.contains("last"))
