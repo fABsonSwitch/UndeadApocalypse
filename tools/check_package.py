@@ -9,6 +9,7 @@ p=argparse.ArgumentParser()
 p.add_argument('file',type=Path)
 p.add_argument('--source',type=Path)
 p.add_argument('--undead',type=Path)
+p.add_argument('--actions',type=Path)
 args=p.parse_args()
 with ZipFile(args.file) as z:
     names=set(z.namelist())
@@ -38,11 +39,20 @@ with ZipFile(args.file) as z:
         val=cfg[opt['key']]
         if 'min' in opt:
             assert opt['min']<=val<=opt['max']
-    assert not any(n.endswith('zombie.entity.json') for n in names)
+    if args.actions:
+        with ZipFile(args.actions) as pack:
+            original=json.loads(pack.read('entity/dup.json'))['minecraft:client_entity']['description']
+        bridge=read('library/actions.template')['minecraft:client_entity']['description']
+        for key in ('animations','scripts','geometry','particle_effects','sound_effects'):
+            assert bridge[key]==original[key]
     if not args.source:
-        assert not any(n.startswith(('resource_packs/','library/')) for n in names)
+        assert not any(n.startswith(('resource_packs/ua_audio/','resource_packs/ua_visuals/','library/')) for n in names)
+    assert 'resource_packs/ua_effects/particles/blood.json' in names
+    if not args.source:
+        assert not any(n.endswith(('.ogg','.png')) for n in names)
     else:
         rp='resource_packs/ua_visuals/'
+        assert read(rp+'entity/zombie.entity.json')==read('library/vanilla.template')
         rc=read(rp+'render_controllers/ua.render_controllers.json')['render_controllers']
         anim=read(rp+'animations/ua.animation.json')['animations']
         assert len(anim)==9

@@ -2,6 +2,8 @@
 #include "Resources.hpp"
 #include "Storage.hpp"
 #include <deque>
+#include <chrono>
+#include <mc/network/packet/SpawnParticleEffectPacket.h>
 #include <mc/network/packet/PlaySoundPacket.h>
 #include <ll/api/command/CommandHandle.h>
 #include <ll/api/command/CommandRegistrar.h>
@@ -138,6 +140,13 @@ struct Brain
     uint64_t retrySkin = 0;
     bool swinging = false;
 };
+struct Stain
+{
+    Vec3 position;
+    uint64_t expires;
+};
+struct CountArgs { int count; };
+struct DayArgs { int day; };
 struct Session
 {
     std::string id;
@@ -145,6 +154,15 @@ struct Session
     World state;
     uint32_t overworldPlayers = 0;
     Field field;
+    std::deque<Stain> stains;
+    std::optional<uint64_t> testDay;
+    uint64_t day() const { return testDay.value_or(state.director.latest / 24000); }
+    std::string scenario;
+    unsigned testPending = 0;
+    uint64_t testDeadline = 0;
+    std::vector<Id> testActors;
+    uint64_t micros = 0;
+    bool throttled = false;
     uint64_t tick = 0, attempt = 0;
     double daytimeCredit = 0;
     uint32_t sounds = 0;
@@ -278,8 +296,50 @@ class Host
         if (!overworld(source) || !active() || !cfg.sound || !radius || world->sounds >= cfg.eventBudget)
             return;
         auto &w = *world;
+        radius *= awarenessScale(w.day(), cfg);
         ++w.sounds;
         w.field.emit({pos, type, uid(source), radius, priority, w.tick, w.tick + cfg.soundTicks});
+    }
+
+    void injury(Actor &player)
+    {
+        auto &w = *world;
+        auto pos = player.getFeetBlockPos();
+        auto &region = player.getDimensionBlockSource();
+        for (int i = 0; i < 5; ++i)
+        {
+            --pos.y;
+            if (!region.isSolidBlockingBlock(pos)) continue;
+            auto feet = player.getFeetPos();
+            feet.y = float(pos.y) + 1.025f;
+            if (cfg.bloodSplatter)
+            {
+                while (w.stains.size() >= cfg.bloodCap) w.stains.pop_front();
+                w.stains.push_back({feet, w.tick + cfg.bloodTicks});
+            }
+            if (cfg.scent && cfg.bloodScent)
+                w.field.emit({point(feet), Cause::Blood, uid(player), cfg.scentRadius * awarenessScale(w.day(), cfg),
+                              4, w.tick, w.tick + cfg.bloodTicks});
+            break;
+        }
+    }
+
+    void effects(Level &level)
+    {
+        auto &w = *world;
+        std::erase_if(w.stains, [&](auto const &mark) { return mark.expires <= w.tick; });
+        if (w.stains.empty() || !cfg.bloodSplatter || w.tick % 20) return;
+        level.forEachPlayer([&](Player &viewer) {
+            if (overworld(viewer))
+                for (auto const &mark : w.stains)
+                    if (point(viewer.getFeetPos()).distance2(point(mark.position)) < 48 * 48)
+                    {
+                        SpawnParticleEffectPacketPayload payload(mark.position, "ua:blood", 0, std::nullopt);
+                        SpawnParticleEffectPacket packet(std::move(payload));
+                        packet.sendTo(viewer);
+                    }
+            return true;
+        });
     }
 
     void weapons()
@@ -353,7 +413,7 @@ class Host
         packet.sendTo(viewer);
     }
 
-    bool spawn(Player &target, std::vector<Player *> const &players, bool natural = false)
+    bool spawn(Player &target, std::vector<Player *> const &players, bool natural = false, bool benchmark = false)
     {
         auto &w = *world;
         auto &level = target.getLevel();
@@ -364,7 +424,9 @@ class Host
         int x = int(std::floor(p.x)), z = int(std::floor(p.z)), cy = int(std::floor(p.y));
         if (!region.hasChunksAt(BlockPos{x, cy, z}, 0, false))
             return false;
-        auto &v = choose(variants, w.state.director.start / 24000, seed + 5);
+        bool controlled = benchmark && (w.scenario == "demolition" || w.scenario == "stacking" ||
+                                         w.scenario == "climbing" || w.scenario == "navigation");
+        auto &v = controlled ? variants.at(w.scenario == "demolition" ? 2 : 0) : choose(variants, w.day(), seed + 5);
         for (int i = 0; i <= 16; ++i)
         {
             int y = cy + (i % 2 == 0 ? i / 2 : -(i + 1) / 2);
@@ -395,7 +457,12 @@ class Host
                 mob->remove();
                 return false;
             }
-            if (natural)
+            if (benchmark)
+            {
+                mob->addTag("ua_benchmark");
+                w.testActors.push_back(key);
+            }
+            if (natural && !controlled)
             {
                 w.track(key);
                 return true;
@@ -412,18 +479,18 @@ class Host
             adjust(*mob, SharedAttributes::HEALTH(), v.health, true);
             if (v.health > 1)
                 mob->heal(mob->getMaxHealth());
-            w.state.members[key] = {uid(target), speed, w.state.director.start / 24000, v.name};
+            w.state.members[key] = {uid(target), speed, w.state.director.latest / 24000, v.name};
             w.track(key);
             auto entry = w.brains.find(key);
             if (entry == w.brains.end())
             {
-                w.state.director.spawned(cfg);
+                if (!benchmark) w.state.director.spawned(cfg);
                 w.dirty = true;
                 return true;
             }
             auto &brain = entry->second;
             brain.memory = {origin, w.tick + cfg.memoryTicks, w.tick, 1};
-            w.state.director.spawned(cfg);
+            if (!benchmark) w.state.director.spawned(cfg);
             w.dirty = true;
             return true;
         }
@@ -474,6 +541,27 @@ class Host
         }
     }
 
+    bool occluded(Actor &actor, Point from, Signal const &signal)
+    {
+        if (!cfg.woolOcclusion || !cfg.woolStealth) return false;
+        if (signal.type != Cause::Steps && signal.type != Cause::Jump && signal.type != Cause::Break)
+            return false;
+        auto &region = actor.getDimensionBlockSource();
+        auto to = signal.pos;
+        auto length = std::sqrt(from.distance2(to));
+        if (length < 1) return false;
+        for (float distance = .5f; distance < length && distance <= cfg.woolCheckDistance; distance += .5f)
+        {
+            auto t = distance / length;
+            BlockPos pos{int(std::floor(from.x + t * (to.x - from.x))),
+                         int(std::floor(from.y + t * (to.y - from.y) + .25f)),
+                         int(std::floor(from.z + t * (to.z - from.z)))};
+            if (!region.hasChunksAt(pos, 0, false)) break;
+            if (woolSurface(region.getBlock(pos).getTypeName())) return true;
+        }
+        return false;
+    }
+
     void obstacle(Mob &mob, Brain &b, Member const &member)
     {
         auto &w = *world;
@@ -500,6 +588,7 @@ class Host
             b.obstacle.reset();
             return;
         }
+        if (region.getBlock(pos).isAir()) ++pos.y;
         auto name = region.getBlock(pos).getTypeName();
         if (cfg.jumpObstacles && mob.isOnGround() && region.isSolidBlockingBlock(pos) &&
             region.getBlock(BlockPos{pos.x, pos.y + 1, pos.z}).isAir())
@@ -508,7 +597,10 @@ class Host
                                            name == "minecraft:spruce_door" || name == "minecraft:dark_oak_door" ||
                                            name == "minecraft:acacia_door" || name == "minecraft:jungle_door")) ||
                        (cfg.breakGlass && (name == "minecraft:glass" || name == "minecraft:glass_pane"));
-        if (!allowed || w.state.breaches >= cfg.breachLimit)
+        auto duration = allowed ? cfg.breachTicks : 0u;
+        if (cfg.demolition && member.variant == "demolition" && !allowed)
+            duration = demolitionTicks(name, cfg.demolitionTier);
+        if (!duration || w.state.breaches >= cfg.breachLimit)
         {
             b.obstacle.reset();
             return;
@@ -520,7 +612,7 @@ class Host
             b.since = w.tick;
             return;
         }
-        if (w.tick - b.since < cfg.breachTicks / (member.variant == "demolition" ? 2 : 1))
+        if (w.tick - b.since < duration)
             return;
         auto &level = mob.getLevel();
         GameRuleId rule{};
@@ -537,7 +629,7 @@ class Host
     void think(Level &level, std::vector<Player *> const &players)
     {
         auto &w = *world;
-        auto budget = std::min<size_t>(cfg.aiBudget, w.queue.size());
+        auto budget = std::min<size_t>(w.throttled ? std::max(1u,cfg.aiBudget / 2) : cfg.aiBudget, w.queue.size());
         unsigned paths = 0;
         while (budget--)
         {
@@ -602,11 +694,21 @@ class Host
                 b.swinging = false;
             }
             daylight(*a, cfg.daylightBurning);
+            const bool blind = !managed && cfg.blindOrdinary;
+            if (blind && !b.pursuing && a->mTargetId->rawID != -1)
+                for (auto *player : players)
+                    if (uid(*player) == a->mTargetId->rawID &&
+                        point(player->getFeetPos()).distance2(point(a->getFeetPos())) > cfg.contactRadius * cfg.contactRadius)
+                    {
+                        a->setTarget(nullptr);
+                        break;
+                    }
             if (w.tick < b.retry || paths >= cfg.pathBudget)
                 continue;
             auto p = point(a->getFeetPos());
             Player *visible = nullptr;
-            float best = cfg.sightRadius * cfg.sightRadius;
+            float radius = blind ? float(cfg.contactRadius) : float(cfg.sightRadius);
+            float best = radius * radius;
             bool nearby = false;
             for (auto *player : players)
             {
@@ -632,7 +734,7 @@ class Host
                 auto goal = point(visible->getFeetPos());
                 b.memory = {goal, w.tick + cfg.memoryTicks, w.tick, 10};
                 if (cfg.groupAlerts)
-                    w.field.emit({goal, Cause::Group, uid(*visible), float(cfg.groupRadius), 4, w.tick,
+                    w.field.emit({goal, Cause::Group, uid(*visible), cfg.groupRadius * awarenessScale(w.day(), cfg), 4, w.tick,
                                   w.tick + cfg.soundTicks});
             }
             else
@@ -642,7 +744,7 @@ class Host
                     a->setTarget(nullptr);
                     b.pursuing = false;
                 }
-                if (auto s = w.field.best(p, w.tick))
+                if (auto s = w.field.best(p, w.tick); s && !occluded(*a, p, *s))
                     b.memory.remember(*s, w.tick, cfg.memoryTicks);
                 if (w.tick >= b.memory.expires || p.distance2(b.memory.goal) < 2)
                 {
@@ -662,7 +764,7 @@ class Host
                     }
                 }
             }
-            if (managed && w.state.director.active)
+            if (managed && (w.state.director.active || member->second.variant == "demolition"))
                 obstacle(static_cast<Mob &>(*a), b, member->second);
             if (privateAssets && cfg.publishSkinId && b.obstacle && !b.swinging)
                 b.swinging = publish(*a, ActorDataIDs::MarkVariant, 0, 31701);
@@ -675,6 +777,145 @@ class Host
     {
         auto &cmd = ll::command::CommandRegistrar::getServerInstance().getOrCreateCommand(
             "undead", "Undead Apocalypse host controls", CommandPermissionLevel::GameDirectors);
+        cmd.overload<DayArgs>().text("day").required("day").execute(
+            [this](CommandOrigin const &, CommandOutput &out, DayArgs const &args) {
+                std::lock_guard lock(gate);
+                if (!active() || args.day < 0 || args.day > 80000) return out.error("Expected day 0-80000 in a world");
+                world->testDay = args.day;
+                out.success("Profile, awareness and daytime test day " + std::to_string(args.day));
+            });
+        cmd.overload().text("day").text("reset").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active()) return out.error("Inactive");
+            world->testDay.reset();
+            out.success("Natural progression restored");
+        });
+        cmd.overload().text("clear").execute([this](CommandOrigin const &origin, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active() || !origin.getLevel()) return out.error("World required");
+            std::vector<Id> removed;
+            for (auto const &[id, member] : world->state.members)
+                if (auto *a = origin.getLevel()->fetchEntity(ActorUniqueID{id}, false);
+                    a && zombie(*a) && a->hasTag("ua_horde"))
+                {
+                    removed.push_back(id);
+                    a->remove();
+                }
+            for (auto id : removed) world->forget(id);
+            out.success("Loaded horde zombies removed " + std::to_string(removed.size()));
+        });
+        cmd.overload().text("blood").text("cleanup").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active()) return out.error("Inactive");
+            world->field.clear(Cause::Blood);
+            world->stains.clear();
+            out.success("Injury marks and their scent cleared");
+        });
+        cmd.overload().text("blood").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active()) return out.error("Inactive");
+            out.success("Marks " + std::to_string(world->stains.size()) + " | injury scents " +
+                        std::to_string(world->field.count(Cause::Blood, world->tick)));
+        });
+        for (std::string name : {"blood", "sound", "scent"})
+            cmd.overload().text("test").text(name).execute([this,name](CommandOrigin const &origin, CommandOutput &out) {
+                std::lock_guard lock(gate);
+                auto *a = origin.getEntity();
+                if (!active() || !a || !a->isPlayer() || !overworld(*a)) return out.error("Overworld player required");
+                if (name == "sound")
+                {
+                    if (!privateAssets || !cfg.hordeSound || !cfg.tissouAudio) return out.error("Private audio unavailable");
+                    scream(static_cast<Player &>(*a));
+                }
+                else injury(*a);
+                out.success("Requested " + name + " at your location");
+            });
+        cmd.overload().text("awareness").text("radii").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active()) return out.error("Inactive");
+            auto factor = awarenessScale(world->day(), cfg);
+            out.success("Day " + std::to_string(world->day()) + " | step " + std::to_string(cfg.stepRadius * factor) +
+                        " | sprint " + std::to_string(cfg.sprintRadius * factor) + " | scent " + std::to_string(cfg.scentRadius * factor));
+        });
+        cmd.overload().text("animation").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            out.success("Configured mode " + std::to_string(cfg.animationMode) +
+                        (privateAssets ? " | private resources prepared" : " | no private resources"));
+        });
+        for (std::string name : {"skin", "speed"})
+            cmd.overload().text(name).text("inspect").execute([this](CommandOrigin const &origin, CommandOutput &out) {
+                std::lock_guard lock(gate);
+                auto *player = origin.getEntity();
+                if (!active() || !player || !overworld(*player)) return out.error("Overworld player required");
+                Actor *nearest = nullptr;
+                float distance = 16 * 16;
+                for (auto const &[id, brain] : world->brains)
+                    if (auto *a = player->getLevel().fetchEntity(ActorUniqueID{id}, false); a && zombie(*a) && overworld(*a))
+                    {
+                        auto d = point(player->getFeetPos()).distance2(point(a->getFeetPos()));
+                        if (d < distance) { nearest = a; distance = d; }
+                    }
+                if (!nearest) return out.error("No tracked zombie within 16 blocks");
+                auto id = uid(*nearest);
+                out.success("Actor " + std::to_string(id) + " | skin slot " + std::to_string(appearanceSlot(id)) +
+                    (world->brains.at(id).profiled ? " published" : " unpublished") +
+                    " | movement " + std::to_string(static_cast<Mob &>(*nearest).getSpeed()));
+            });
+        for (std::string name : {"demolition","navigation","stacking","climbing","textures","appearance","emissive",
+                                 "daylight","blindness","contact","investigation","targetloss","speed"})
+            cmd.overload().text("test").text(name).execute([this,name](CommandOrigin const &, CommandOutput &out) {
+                std::lock_guard lock(gate);
+                unsigned count = name == "demolition" ? 1 : 10;
+                if (!active() || world->testPending || world->brains.size() + count > cfg.activeCap ||
+                    world->testActors.size() + count > 200 || world->state.members.size() + count > cfg.playerCap)
+                    return out.error("Inactive, test pending or insufficient capacity");
+                if (name == "demolition" && (!cfg.demolition || world->day() < cfg.demolitionDay))
+                    return out.error("Demolition locked for this progression day");
+                world->scenario = name;
+                world->testPending = count;
+                world->testDeadline = world->tick + 2400;
+                out.success("Queued " + name + " scenario. Use /undead performance cleanup afterwards.");
+            });
+        for (std::string name : {"footsteps","sprinting","jumping","mining","gunfire","suppressed","wool","woolplacement",
+                                 "woolbreaking","woolocclusion","crouch","crouchjump","light","group"})
+            cmd.overload().text("test").text(name).execute([this,name](CommandOrigin const &, CommandOutput &out) {
+                std::lock_guard lock(gate);
+                if (!active()) return out.error("Inactive");
+                auto &w = *world;
+                auto count = [&](Cause cause) { return std::to_string(w.field.count(cause, w.tick)); };
+                out.success("Live " + name + " signals | steps " + count(Cause::Steps) + " | jump " + count(Cause::Jump) +
+                    " | blocks " + count(Cause::Break) + " | shots " + count(Cause::Shot) + " | light " +
+                    count(Cause::Light) + " | group " + count(Cause::Group));
+            });
+        cmd.overload<CountArgs>().text("test").text("performance").required("count").execute(
+            [this](CommandOrigin const &, CommandOutput &out, CountArgs const &args) {
+                std::lock_guard lock(gate);
+                if (!active() || args.count < 1 || args.count > 200 || world->testPending ||
+                    world->brains.size() + args.count > cfg.activeCap || world->testActors.size() + args.count > 200)
+                    return out.error("Use 1-200 within available active cap and clean up previous tests");
+                world->scenario = "performance";
+                world->testPending = args.count;
+                world->testDeadline = world->tick + 2400;
+                out.success("Benchmark queued for up to 120 simulation seconds");
+            });
+        cmd.overload().text("performance").text("cleanup").execute([this](CommandOrigin const &origin, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active() || !origin.getLevel()) return out.error("World required");
+            world->testPending = 0;
+            std::erase_if(world->testActors, [&](Id id) {
+                auto *a = origin.getLevel()->fetchEntity(ActorUniqueID{id}, false);
+                if (!a) return false;
+                if (zombie(*a) && a->hasTag("ua_benchmark")) a->remove();
+                return true;
+            });
+            out.success("Unresolved benchmark IDs " + std::to_string(world->testActors.size()));
+        });
+        cmd.overload().text("performance").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active()) return out.error("Inactive");
+            out.success("Host work us " + std::to_string(world->micros) + " | pending " + std::to_string(world->testPending) +
+                " | tracked " + std::to_string(world->brains.size()) + (world->throttled ? " | reduced AI budget" : " | normal AI budget"));
+        });
         cmd.overload().text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active())
@@ -698,10 +939,13 @@ class Host
         cmd.overload().text("spawning").text("rate").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active() || !cfg.naturalDaytime) return out.error("Daytime spawning inactive");
-            out.success("Daytime spawns/min " + std::to_string(daytimeRate(world->state.director.latest / 24000, cfg)));
+            out.success("Daytime spawns/min " + std::to_string(daytimeRate(world->day(), cfg)));
         });
         cmd.overload().text("help").execute([](CommandOrigin const &, CommandOutput &out) {
-            out.success("/undead help | status | next | night | start | horde | stop | debug | spawning rate");
+            out.success("/randomhorde | /undeadnight | /undead test horde daytime/nighttime");
+            out.success("/undead test demolition/navigation/stacking/climbing/textures/appearance/emissive/daylight/blindness/contact/investigation/targetloss/speed");
+            out.success("/undead test footsteps/sprinting/jumping/mining/gunfire/suppressed/wool/woolplacement/woolbreaking/woolocclusion/crouch/crouchjump/light/group");
+            out.success("/undead help | status | next | night | start | horde | stop | clear | debug | spawning rate | day <day/reset> | blood status/cleanup | awareness radii | animation status | skin/speed inspect | test blood/scent/sound | test performance <count> | performance status/cleanup");
         });
         cmd.overload().text("debug").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
@@ -719,7 +963,8 @@ class Host
             out.success("Scheduled day " + std::to_string(cfg.firstDay + (offset + cfg.interval - 1) / cfg.interval * cfg.interval));
         });
         for (std::string name : {"start", "night", "horde"})
-        cmd.overload().text(name).execute([this, single = name == "horde"](CommandOrigin const &, CommandOutput &out) {
+        {
+        auto launch = [this, single = name == "horde"](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active() || !cfg.hordes)
                 return out.error("Hordes inactive");
@@ -742,7 +987,18 @@ class Host
                 failed = true;
                 out.error("Unable to save. Simulation suspended.");
             }
-        });
+        };
+        cmd.overload().text(name).execute(launch);
+        if (name != "start")
+        {
+            auto &alias = ll::command::CommandRegistrar::getServerInstance().getOrCreateCommand(
+                name == "night" ? "undeadnight" : "randomhorde", "Undead Apocalypse", CommandPermissionLevel::GameDirectors);
+            alias.overload().execute(launch);
+        }
+        if (name == "horde")
+            for (std::string window : {"daytime", "nighttime"})
+                cmd.overload().text("test").text("horde").text(window).execute(launch);
+        }
     }
 
     void tick(Level &level)
@@ -752,6 +1008,7 @@ class Host
         if (!world)
             open(level);
         auto &w = *world;
+        auto began = std::chrono::steady_clock::now();
         ++w.tick;
         w.sounds = 0;
         if (w.tick % 40 == 0)
@@ -773,21 +1030,23 @@ class Host
                         daylight(*a, true);
             return;
         }
-        std::vector<Player *> players;
+        effects(level);
+        std::vector<Player *> players, observers;
         w.overworldPlayers = 0;
         bool livingPlayer = false;
         level.forEachPlayer([&](Player &p) {
             if (!overworld(p)) return true;
             ++w.overworldPlayers;
+            observers.push_back(&p);
             livingPlayer |= p.isAlive() && !p.isSpectator();
             if (p.isAlive() && !p.isSpectator() && !p.isCreative())
                 players.push_back(&p);
             return true;
         });
         // Restored chunks and command summons can bypass SpawnedMobEvent.
-        if (!players.empty() && (w.tick == 1 || w.tick % 40 == 0))
+        if (!observers.empty() && (w.tick == 1 || w.tick % 40 == 0))
         {
-            auto &player = *players[(w.tick / 40) % players.size()];
+            auto &player = *observers[(w.tick / 40) % observers.size()];
             auto pos = player.getFeetPos();
             Vec3 range{64, 32, 64};
             auto &region = player.getDimensionBlockSource();
@@ -807,7 +1066,7 @@ class Host
                 if (cfg.scent && scents < cfg.scentBudget && p->getHealth() < p->getMaxHealth())
                 {
                     float loss = 1.f - float(p->getHealth()) / std::max(1, p->getMaxHealth());
-                    w.field.emit({pos, Cause::Scent, uid(*p), cfg.scentRadius * (.5f + .5f * loss), 1 + 2 * loss,
+                    w.field.emit({pos, Cause::Scent, uid(*p), cfg.scentRadius * awarenessScale(w.day(), cfg) * (.5f + .5f * loss), 1 + 2 * loss,
                                   w.tick, w.tick + cfg.scentTicks});
                     ++scents;
                 }
@@ -838,12 +1097,15 @@ class Host
         if (cfg.naturalDaytime && time % 24000 < 12000 && !players.empty() &&
             w.brains.size() < cfg.daytimePopulationCap && w.tick % 20 == 0)
         {
-            w.daytimeCredit = std::min(1.99, w.daytimeCredit + daytimeRate(day, cfg) / 60.);
+            w.daytimeCredit = std::min(1.99, w.daytimeCredit + daytimeRate(w.day(), cfg) / 60.);
             if (w.daytimeCredit >= 1 && spawn(*players[w.turn++ % players.size()], players, true))
                 w.daytimeCredit -= 1;
         }
+        if (w.tick >= w.testDeadline) w.testPending = 0;
+        if (w.testPending && !players.empty() && !w.throttled && w.brains.size() < cfg.activeCap &&
+            spawn(*players[w.turn++ % players.size()], players, true, true)) --w.testPending;
         think(level, players);
-        if (!players.empty()) climb(level, day);
+        if (!players.empty()) climb(level, w.day());
         auto limit = d.budget(uint32_t(w.state.members.size()), cfg);
         if (limit && !players.empty())
         {
@@ -872,6 +1134,9 @@ class Host
         }
         if (w.tick % 20 == 0 || !d.remaining)
             w.save();
+        w.micros = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count();
+        if (!cfg.adaptive || w.micros < cfg.tickBudgetMicros / 2) w.throttled = false;
+        else if (w.micros > cfg.tickBudgetMicros) w.throttled = true;
         if (cfg.debug && w.tick % 200 == 0)
             mod.getLogger().info("World tick {}, wave {}, pending {}, managed {}, tracked {}", time, d.wave,
                                  d.remaining, w.state.members.size(), w.brains.size());
@@ -935,6 +1200,7 @@ class Host
             auto &a = e.self();
             if (!overworld(a) || !active() || e.isCancelled())
                 return;
+            if (a.isPlayer()) injury(a);
             auto cause = e.source().mCause;
             if (cause == Hurt::EntityAttack)
                 noise(a, point(a.getPosition()), Cause::Melee, cfg.combatRadius, 3);
@@ -951,11 +1217,14 @@ class Host
                 noise(e.self(), center(e.pos()), Cause::Break, cfg.miningRadius, 3);
         });
         listen<PlayerPlacedBlockEvent>([this](PlayerPlacedBlockEvent &e) {
-            if (!overworld(e.self()) || !active() || !cfg.light)
+            if (!overworld(e.self()) || !active())
                 return;
             auto &name = e.placedBlock().getTypeName();
+            if (!cfg.woolStealth || !woolSurface(name))
+                noise(e.self(), center(e.pos()), Cause::Break, cfg.miningRadius, 2);
+            if (!cfg.light) return;
             if (name.ends_with("torch") || name.ends_with("lantern") || name == "minecraft:glowstone")
-                world->field.emit({center(e.pos()), Cause::Light, uid(e.self()), float(cfg.lightRadius), 1, world->tick,
+                world->field.emit({center(e.pos()), Cause::Light, uid(e.self()), cfg.lightRadius * awarenessScale(world->day(), cfg), 1, world->tick,
                                    world->tick + cfg.memoryTicks});
         });
         listen<PlayerInteractBlockEvent>([this](PlayerInteractBlockEvent &e) {

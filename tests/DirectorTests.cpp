@@ -24,6 +24,17 @@ int main()
     }
     CHECK(daytimeRate(0,c) == 1 && daytimeRate(50,c) == 3.5);
     CHECK(daytimeRate(100,c) == 6 && daytimeRate(101,c) == 6);
+    CHECK(demolitionTicks("minecraft:stone", 1) == 0);
+    CHECK(demolitionTicks("minecraft:stone", 2) == 45);
+    CHECK(!demolitionTicks("minecraft:bedrock", 3));
+    c.awarenessStartPercent = 50;
+    CHECK(awarenessScale(50,c) == .75f && awarenessScale(150,c) == 1.f);
+    Field blood;
+    blood.emit({{}, Cause::Blood, 1, 20, 3, 1, 30});
+    blood.emit({{}, Cause::Steps, 1, 20, 1, 1, 30});
+    CHECK(blood.count(Cause::Blood, 2) == 1 && blood.count(Cause::Blood, 30) == 0);
+    blood.clear(Cause::Blood);
+    CHECK(blood.best({},2)->type == Cause::Steps);
     SpeedScale scale;
     CHECK(!scale.update(11499, true, c));
     CHECK(scale.update(11500, true, c));

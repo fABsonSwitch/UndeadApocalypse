@@ -10,6 +10,7 @@ from zipfile import ZipFile,ZIP_DEFLATED
 parser=argparse.ArgumentParser()
 parser.add_argument('--private',action='store_true',help='Include locally staged skins and voices for personal use only')
 parser.add_argument('--undead',type=Path,help='Local Undead Nights 3.0.0 reference JAR')
+parser.add_argument('--actions',type=Path,help='Personal Actions & Stuff 1.13 resource archive')
 args=parser.parse_args()
 private=args.private
 if private and not args.undead:
@@ -40,6 +41,8 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     z.write('docs/TESTING.md','TESTING.md')
     z.write('docs/PARITY.md','PARITY.md')
     z.write('docs/JAVA_FIELDS.md','JAVA_FIELDS.md')
+    for name in ('manifest.json','particles/blood.json'):
+        z.write(Path('effects')/name,'resource_packs/ua_effects/'+name)
     if private:
         stage=Path('local/tzp')
         visual=Path('local/visuals')
@@ -47,6 +50,19 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         generate(stage,visual)
         z.write(visual/'entity/zombie.entity.json','library/bundled.template')
         z.write(visual/'vanilla.template','library/vanilla.template')
+        z.write(visual/'vanilla.template','resource_packs/ua_visuals/entity/zombie.entity.json')
+        if args.actions:
+            with ZipFile(args.actions) as pack:
+                original=json.loads(pack.read('entity/dup.json'))['minecraft:client_entity']['description']
+            assert original['identifier']=='minecraft:zombie'
+            client=json.loads((visual/'vanilla.template').read_bytes())
+            spec=client['minecraft:client_entity']['description']
+            for key in ('animations','scripts','sound_effects','particle_effects'):
+                spec[key]=original[key]
+            spec['geometry']=original['geometry']
+            for key in ('materials','textures'):
+                spec[key]={**original[key],**spec[key]}
+            z.writestr('library/actions.template',json.dumps(client))
         audio=stage/'TissouAudio'
         definitions=json.loads((audio/'sounds/sound_definitions.json').read_bytes())
         with ZipFile(args.undead) as jar:

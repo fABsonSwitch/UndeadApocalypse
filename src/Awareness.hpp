@@ -21,6 +21,7 @@ inline float climbImpulse(uint64_t seed, unsigned strength, bool baby)
 
 enum class Cause
 {
+    Blood,
     Steps,
     Break,
     Scent,
@@ -40,6 +41,29 @@ inline float shotRadius(int distance, bool silent, const Config &c)
     auto scale = silent && c.suppressors ? c.suppressedPercent : 100;
     return std::min(160.f, distance * c.gunshotPercent / 100.f) * scale / 100.f;
 }
+inline float awarenessScale(uint64_t day, Config const &cfg)
+{
+    if (!cfg.progressiveAwareness) return 1.f;
+    auto progress = std::min(1.f, float(day) / cfg.awarenessDays);
+    return 1.f - (1.f - cfg.awarenessStartPercent / 100.f) * (1.f - progress);
+}
+
+inline unsigned demolitionTicks(std::string_view name, unsigned tier)
+{
+    // Java defaultDestroyTime * 1.5 / 0.05. Unknown blocks stay protected.
+    if (name == "minecraft:dirt" || name == "minecraft:sand") return 15;
+    if (name == "minecraft:grass_block" || name == "minecraft:gravel") return 18;
+    if (tier >= 2)
+    {
+        if (name == "minecraft:stone") return 45;
+        if (name == "minecraft:cobblestone" || name == "minecraft:bricks" ||
+            name == "minecraft:oak_planks" || name == "minecraft:birch_planks" ||
+            name == "minecraft:spruce_planks") return 60;
+    }
+    if (tier >= 3 && name == "minecraft:deepslate_bricks") return 105;
+    return 0;
+}
+
 struct Signal
 {
     Point pos;
@@ -137,6 +161,17 @@ class Field
         erase(slot);
         ring[slot] = s;
         cells[k].indices.push_back(slot);
+    }
+    size_t count(Cause type, uint64_t tick) const
+    {
+        return std::count_if(ring.begin(), ring.end(), [&](auto const &s) {
+            return s.type == type && s.expires > tick;
+        });
+    }
+    void clear(Cause type)
+    {
+        for (size_t i = 0; i < capacity; ++i)
+            if (ring[i].type == type) erase(i);
     }
     std::optional<Signal> best(Point p, uint64_t tick) const
     {

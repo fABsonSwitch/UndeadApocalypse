@@ -8,7 +8,8 @@ enum class AnimationMode
 {
     Automatic,
     Bundled,
-    Vanilla
+    Vanilla,
+    Actions
 };
 struct Config
 {

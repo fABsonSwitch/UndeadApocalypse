@@ -23,8 +23,11 @@ inline bool prepareResources(fs::path root, Config const &cfg)
     };
     if (cfg.enabled)
     {
-        auto client =
-            readFile(library / (cfg.animation == AnimationMode::Bundled ? "bundled.template" : "vanilla.template"));
+        auto path = library / "vanilla.template";
+        if (cfg.animation == AnimationMode::Bundled) path = library / "bundled.template";
+        if (cfg.animation == AnimationMode::Actions && fs::is_regular_file(library / "actions.template"))
+            path = library / "actions.template";
+        auto client = readFile(path);
         auto &spec = client.at("minecraft:client_entity").at("description");
         if (spec.at("identifier") != "minecraft:zombie")
             throw std::runtime_error("Unexpected entity template");
