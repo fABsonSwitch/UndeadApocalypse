@@ -1,3 +1,16 @@
+#ifdef UA_SERVER
+#include "Resources.hpp"
+namespace undead
+{
+// A dedicated server has no client pack manager or local renderer.
+int observedPacks() { return -1; }
+int mergedPacks() { return -1; }
+int motionIntegration() { return 0; }
+std::string loadEvidence() { return "Dedicated server. Check resource loading on the connecting client."; }
+void presentationRoot(fs::path const &) {}
+void requestPresentation(bool,bool) {}
+}
+#else
 #include <atomic>
 #include <mutex>
 #include "Resources.hpp"
@@ -26,7 +39,7 @@ static std::atomic<std::shared_ptr<Clients const>> clients;
 static std::atomic<unsigned> observedClients{0}, suppliedClients{0}, loaderClients{0}, rebuilds{0};
 static std::atomic<bool> topFirst{true};
 static thread_local bool scanning=false;
-static std::atomic<unsigned> assetReads{0};
+static std::atomic<unsigned> assetReads{0}, motionMask{0}, activeMotionPacks{0};
 static void recordRead(std::string_view path,std::string const &data)
 {
     unsigned bit=0;
@@ -61,7 +74,8 @@ std::string loadEvidence()
     return "Stack builds "+std::to_string(rebuilds.load())+(topFirst?" front":" back")+
         " | entity read mask "+std::to_string(observedClients.load())+" | UA supplied "+std::to_string(suppliedClients.load())+
         " | loader UA "+std::to_string(loaderClients.load())+" | zombie 1 husk 2 drowned 4 villager 8/16"+
-        " | reads "+std::to_string(assetReads.load())+" (RC 1 rig 2 base 4 mask 8 voices 16 warning 32 blood effect 64 blood PNG 128)";
+        " | motion families "+std::to_string(motionMask.load())+" | active animation packs "+std::to_string(activeMotionPacks.load())+
+        " (Smooth Moves 1, Prizma 2, Actions 4) | reads "+std::to_string(assetReads.load())+" (RC 1 rig 2 base 4 mask 8 voices 16 warning 32 blood effect 64 blood PNG 128)";
 }
 static fs::path modRoot;
 static std::atomic<int> integration{0};
@@ -141,6 +155,8 @@ static int selectPresentation(std::vector<PackInstance> const &packs,bool front)
     if (modRoot.empty()) return requested.load();
     auto c=parseConfig(readFile(modRoot/"config/config.json"));
     integration.store(0);
+    motionMask.store(0);
+    activeMotionPacks.store(0);
     if (!visualEnabled(c,0))
     {
         requested.store(0);
@@ -155,36 +171,56 @@ static int selectPresentation(std::vector<PackInstance> const &packs,bool front)
     if (c.animation==AnimationMode::Automatic)
     {
         static const mce::UUID actions(std::string_view("d15d1028-e253-42dc-835a-cb74c48de638"));
+        static const mce::UUID smooth(std::string_view("3668d966-3c10-4ed5-9821-509712acd499"));
+        static const mce::UUID prizma(std::string_view("d23cde19-852f-41a5-b810-c05eaae05bec"));
         for (size_t i=0;i<packs.size();++i)
         {
             auto const &p=packs[front?i:packs.size()-1-i];
             if (kind(p)) continue;
             auto &manifest=manifestOf(p);
-            if (manifest.mIdentity->mId.get()==actions && fs::exists(modRoot/"library/zombie.actions.template"))
+            auto &id=manifest.mIdentity->mId.get();
+            if (id==smooth) activeMotionPacks.fetch_or(1);
+            if (id==prizma) activeMotionPacks.fetch_or(2);
+            if (id==actions)
             {
-                c.animation=AnimationMode::Actions;
-                mode=2;
-                break;
+                activeMotionPacks.fetch_or(4);
+                if (motions[0].is_null() && fs::exists(modRoot/"library/zombie.actions.template"))
+                {
+                    c.animation=AnimationMode::Actions;
+                    motionMask.store(3);
+                    mode=2;
+                    break;
+                }
+                continue;
             }
             if (manifest.mLocation->mPath->value.find("vanilla")!=std::string::npos) continue;
-            for (int f=0;f<4;++f)
-            {
-                if (!motions[f].is_null()) continue;
+            // ResourcePack exposes the effective subpack, including archived
+            // resources. File names need not match entity identifiers.
+            auto consider=[&](Core::Path const &path) {
+                if (motionMask.load()==15 || !path.getUtf8StringView().ends_with(".json")) return;
                 std::string bytes;
-                auto path="entity/"+clientPath(modRoot,f).filename().string();
-                if (!p.getResource(Core::Path(path),bytes) || bytes.size()>1024*1024) continue;
+                if (!p.getResource(path,bytes) || bytes.size()>1024*1024) return;
+                int f=clientFamily("entity/entry.json",bytes);
+                if (f<0 || f>=4 || !motions[f].is_null()) return;
                 auto client=Json::parse(bytes,nullptr,false,true);
-                if (client.is_discarded() || !client.contains("minecraft:client_entity")) continue;
+                if (client.is_discarded() || !client.contains("minecraft:client_entity")) return;
                 auto const &entity=client.at("minecraft:client_entity");
-                if (!entity.contains("description")) continue;
+                if (!entity.contains("description")) return;
                 auto const &desc=entity.at("description");
-                auto test=readFile(modRoot/"library"/(std::string(families[f])+".template"));
-                if (adoptMotion(test.at("minecraft:client_entity").at("description"),desc))
+                try
                 {
+                    auto test=readFile(modRoot/"library"/(std::string(families[f])+".template"));
+                    if (!adoptMotion(test.at("minecraft:client_entity").at("description"),desc,true)) return;
                     motions[f]=desc;
+                    motionMask.fetch_or(1u<<f);
                     mode=1;
                 }
-            }
+                catch (Json::exception const &) {} // isolate invalid third-party descriptors
+            };
+            for (int f=0;f<4;++f)
+                if (motions[f].is_null()) consider(Core::Path("entity/"+clientPath(modRoot,f).filename().string()));
+            if (motionMask.load()!=15)
+                p.mPack.get()->forEachIn(Core::Path("entity"),consider,p.mSubpackIndex,true);
         }
     }
     if (c.animation==AnimationMode::Actions && fs::exists(modRoot/"library/zombie.actions.template")) mode=2;
@@ -287,3 +323,4 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     return ok;
 }
 } // namespace undead
+#endif

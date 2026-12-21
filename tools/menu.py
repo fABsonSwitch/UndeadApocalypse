@@ -25,13 +25,19 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='vanillaSkins':
         opt.update(label='Use Vanilla Skins & Sounds',description='Turns off all Tissou skins and voices together. Rejoin to rebuild resources. Restart if cached. Horde warnings and blood stay enabled.')
     if key=='hordeSound':
-        opt.update(description='Play a warning on the first spawn of each wave. Uses the raid horn if the personal scream is absent.')
+        opt.update(description='Play a warning on the first spawn of each wave. Uses the original Undead Nights sound.')
     if key=='hordeVolumePercent':
         opt.update(description='120 sends 1.2 times the original sound volume. Applies live.')
     if key=='volumePercent':
         opt.update(label='Tissou voice volume percent',description='Applies to the Tissou voices on reload. Horde warnings have separate volume.')
+    if key=='independentSpawning':
+        opt.update(label='Spawn independently of doMobSpawning',description='Allow mod encounters and hordes without editing the world rule. Peaceful and population caps still apply.')
+    if key=='overworldHostileFilter':
+        opt.update(label='Overworld hostile filter',description='Only zombies, husks, drowned, frostbite, illagers and ravagers may spawn as hostiles. Leaves existing mobs and other dimensions alone.')
+    if key=='firstDay':
+        opt.update(label='First scheduled Undead Night',description='Random hordes roll separately starting on Day 0.')
     if key=='daytimeLocalMinimum':
-        opt.update(description='Daytime target for nearby ordinary zombies. Zero uses only the regular rate. Respects the population cap and game rules.')
+        opt.update(description='Daytime target for nearby ordinary zombies. Zero uses only the regular rate. Respects the population cap and Peaceful.')
     if key=='daytimeRefillSeconds':
         opt.update(description='Minimum time after a successful encounter before filling a daytime shortage. Regular rolls continue.')
     if key=='randomizeEncounters':
@@ -60,8 +66,8 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
-            dict(value=i,label=v) for i,v in enumerate(['Automatic (Tissou)','Undead Apocalypse','Vanilla motions + Tissou','Actions & Stuff 1.13 (local)','Texture only'])],
-            description='Automatic checks for compatible motion bindings. Modes 1 and 2 use Bedrock motions. Mode 3 needs the personal bridge and original pack. Mode 4 only replaces static textures.')
+            dict(value=i,label=v) for i,v in enumerate(['Automatic (Tissou)','Undead Apocalypse','Vanilla motions + Tissou','Actions & Stuff 1.13','Texture only'])],
+            description='Automatic checks for compatible motion bindings. Modes 1 and 2 use Bedrock motions. Mode 3 needs the original pack for its animation clips. Mode 4 only replaces static textures.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':

@@ -1,4 +1,4 @@
-name: Native client
+name: fABs Undead Apocalypse Windows builds
 on: [push, pull_request, workflow_dispatch]
 concurrency:
   group: native-${{ github.ref }}
@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   native:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [client, server]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,14 +21,14 @@ jobs:
         with:
           llvm-version: 22
       - id: build
-        name: Build client with pinned TaCZ SDK
+        name: Build ${{ matrix.platform }} with pinned TaCZ SDK
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/MRUIAW/TACZ-Bedrock/archive/refs/tags/v1.2.0-beta.3.zip -OutFile tacz-sdk.zip
           python -m pip install Pillow
           python tools/check_tissou.py
           if ($LASTEXITCODE) { throw 'Tissou validation failed' }
-          ./tools/build.ps1 -TaczSource tacz-sdk.zip
+          ./tools/build.ps1 -TaczSource tacz-sdk.zip -TargetType ${{ matrix.platform }}
       - name: Verify checkpoint serialization against SDK JSON dependency
         shell: pwsh
         run: |
@@ -38,14 +42,12 @@ jobs:
           ./build-tests/Release/storage_tests.exe build/roundtrip/library
       - uses: actions/upload-artifact@v4
         with:
-          name: UndeadApocalypse-${{ steps.build.outputs.version }}
+          name: UndeadApocalypse-${{ matrix.platform }}
           retention-days: 90
           if-no-files-found: error
           path: |
             ${{ steps.build.outputs.archive }}
             ${{ steps.build.outputs.archive }}.sha256
-    outputs:
-      version: ${{ steps.build.outputs.version }}
   prerelease:
     needs: native
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -55,11 +57,24 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: UndeadApocalypse-${{ needs.native.outputs.version }}
+          pattern: UndeadApocalypse-*
+          merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.native.outputs.version }}
+          VERSION: v0.1.0-dev.${{ github.run_number }}
         run: |
           sha256sum -c *.sha256
-          gh release create "$VERSION" *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Development client 1.26.60.5 / LeviLamina 26.60.14. Nearby daytime encounters, ground blood and sound investigations, demolition arming and wall charges, opt-in mining and session diagnostics. Includes Tissou 2.7 resources and a public raid horn fallback. See REGRESSION.md and TESTING.md in the ZIP. The personal scream, original blood image and Marketplace bridge are excluded. Visual, gameplay and multiplayer acceptance pending."
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from json import loads
+          import os
+          def files(platform):
+              with ZipFile('fABs-Undead-Apocalypse-'+platform+'-x64-Windows.zip') as z:
+                  meta=loads(z.read('BUILD.json'))
+                  assert meta==dict(commit=os.environ['GITHUB_SHA'],version=os.environ['VERSION'],platform=platform.lower())
+                  return {n:z.read(n) for n in z.namelist() if n not in ('BUILD.json','manifest.json','server_resources.ps1')}
+          c,s=files('Client'),files('Server')
+          assert c.pop('UndeadApocalypse.dll')!=s.pop('UndeadApocalypse.dll') and c==s
+          PY
+          gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip --target "$GITHUB_SHA" --prerelease --title "fABs Undead Apocalypse $VERSION" --notes "Windows x64 client and dedicated server for LeviLamina 26.60.14. Both include Tissou 2.7 skins, masks and voices, the original blood mark, Undead Nights scream and animation bridges. New Overworld filter, independent Day 0 encounters, progressive random hordes, named world rules and investigation movement counters. Extract the relevant ZIP into mods/UndeadApocalypse. Read INSTALL.md before server use. In-game and multiplayer acceptance pending."

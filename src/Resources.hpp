@@ -107,9 +107,9 @@ inline void validateAssets(fs::path const &root)
             throw std::runtime_error("Missing or wrong size: "+path);
     }
 }
-// Adopt stock-rig animation bindings only. Never replace UA geometry, texture
+// Import motion into the existing walking rig. Never replace UA geometry, texture
 // aliases, render controllers or mask selection with another pack's renderer.
-inline bool adoptMotion(Json &target,Json const &source)
+inline bool adoptMotion(Json &target,Json const &source,bool external=false)
 {
     if (!source.is_object() || source.value("identifier","")!=target.at("identifier").get<std::string>() ||
         !source.contains("scripts") || !source.contains("animations") ||
@@ -117,9 +117,14 @@ inline bool adoptMotion(Json &target,Json const &source)
         !source.at("scripts").contains("animate")) return false;
     if (!source.contains("geometry") || !source.at("geometry").is_object()) return false;
     auto rig=source.at("geometry").value("default","");
-    if (rig!="geometry.zombie.v1.8" && rig!="geometry.zombie.husk.v1.8" &&
+    if (rig.starts_with("geometry.ua_tzp.")) return false;
+    if (!external && rig!="geometry.zombie.v1.8" && rig!="geometry.zombie.husk.v1.8" &&
         rig!="geometry.zombie.drowned.v1.16" && rig!="geometry.zombie.villager_v2") return false;
     auto scripts=source.at("scripts");
+    if (!scripts["animate"].is_array() || scripts["animate"].empty() || source.at("animations").empty()) return false;
+    // Some external packs use a custom geometry identifier while targeting
+    // vanilla bones. Keep our own geometry and both passes in that case.
+    if (external && !rig.starts_with("geometry.")) return false;
     for (auto key:{"initialize","pre_animation"})
     {
         if (!scripts.contains(key)) scripts[key]=Json::array();
@@ -131,7 +136,8 @@ inline bool adoptMotion(Json &target,Json const &source)
     scripts["scale"]=target["scripts"]["scale"];
     scripts["pre_animation"].push_back("v.use_dedicated_baby_armor = false;");
     target["scripts"]=std::move(scripts);
-    for (auto key:{"animations","sound_effects","particle_effects","animation_controllers"})
+    target["animations"].update(source.at("animations"));
+    for (auto key:{"sound_effects","particle_effects","animation_controllers"})
         if (source.contains(key)) target[key]=source.at(key);
     return true;
 }
@@ -164,7 +170,7 @@ inline bool prepareResources(fs::path const &root, Config const &cfg,
         if (desc.at("identifier")!="minecraft:"+name+(f==3?"_v2":""))
             throw std::runtime_error("Unexpected visual client");
         if (motions && cfg.animation==AnimationMode::Automatic && !(*motions)[f].is_null())
-            adoptMotion(desc,(*motions)[f]);
+            adoptMotion(desc,(*motions)[f],true);
         if (!cfg.emissive)
         {
             auto &passes=desc.at("render_controllers");

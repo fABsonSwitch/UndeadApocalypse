@@ -82,6 +82,19 @@ int main(int argc, char **argv)
         writeFile(fallback,Json::object());
         other["geometry"]["default"]="geometry.unknown";
         CHECK(!adoptMotion(target,other));
+        auto smoothTarget=target;
+        other["geometry"]["default"]="geometry.external.zombie";
+        other["animations"]["walk"]="animation.external.walk";
+        other["scripts"]["animate"]=Json::array({"walk"});
+        other["scripts"]["initialize"]=Json::array();
+        other["scripts"]["pre_animation"]=Json::array();
+        CHECK(adoptMotion(smoothTarget,other,true));
+        CHECK(smoothTarget["animations"]["walk"]=="animation.external.walk" &&
+              smoothTarget["textures"]==target["textures"] && smoothTarget["geometry"]==target["geometry"] &&
+              smoothTarget["render_controllers"]==target["render_controllers"]);
+        auto mismatch=other;
+        mismatch["identifier"]="minecraft:player";
+        CHECK(!adoptMotion(smoothTarget,mismatch,true));
         other["geometry"]["default"]="geometry.zombie.v1.8";
         other["scripts"]["initialize"]=Json::array({"v.motion = 1;"});
         other["scripts"]["pre_animation"]=Json::array();

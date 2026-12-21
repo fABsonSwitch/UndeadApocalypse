@@ -4,6 +4,40 @@
 
 namespace undead
 {
+// Match the typed entries sent by the host. The order of a world's
+// registered rules is not a stable ID table across Bedrock builds.
+inline bool ruleName(std::string_view name,std::string_view lower)
+{
+    if (name.size()!=lower.size()) return false;
+    for (size_t i=0;i<name.size();++i)
+    {
+        auto c=name[i];
+        if ((c>='A' && c<='Z' ? c+32 : c)!=lower[i]) return false;
+    }
+    return true;
+}
+inline bool automaticSpawns(bool worldRule,Config const &c)
+{
+    return c.independentSpawning || worldRule;
+}
+inline bool filterHostile(std::string_view id,bool monster,bool overworld,Config const &c)
+{
+    if (!overworld || !c.enabled || !c.overworldHostileFilter) return false;
+    if (id.starts_with("minecraft:")) id.remove_prefix(10);
+    if (id=="zombie" || id=="drowned" || id=="husk" || id=="frostbite" || id=="frostbite_zombie" ||
+        id=="pillager" || id=="vindicator" || id=="evocation_illager" || id=="evoker" ||
+        id=="illusion_illager" || id=="illusioner" || id=="ravager") return false;
+    // Pre-cancel known hostiles. Other hostile definitions are identified by
+    // the engine Monster category once the spawn event supplies an actor.
+    constexpr std::string_view denied[]={
+        "creeper","skeleton","stray","bogged","parched","wither_skeleton","zombie_villager","zombie_villager_v2",
+        "spider","cave_spider","enderman","silverfish","endermite","phantom","slime","magma_cube","witch","vex",
+        "guardian","elder_guardian","warden","breeze","creaking","blaze","ghast","hoglin","zoglin","piglin",
+        "piglin_brute","zombie_pigman","shulker","wither","ender_dragon","zombie_nautilus","camel_husk"
+    };
+    return monster || std::find(std::begin(denied),std::end(denied),id)!=std::end(denied);
+}
+
 struct SpawnLog
 {
     uint64_t attempts=0, accepted=0, lastTick=0;

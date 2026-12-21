@@ -1,12 +1,12 @@
-"""Local-only Actions & Stuff 1.13 bridge. Never run for a public build."""
+"""Actions & Stuff 1.13 animation bindings and UV-adjusted rigs for both builds."""
 import copy
 from tissou import dump, json, entity_path
 
 
-def bridge(personal, standalone, z):
-    models = json.loads(personal.read('models/entity/464e86f5.json'))['minecraft:geometry']
+def bridge(actions, standalone, z):
+    models = json.loads(actions.read('models/entity/464e86f5.json'))['minecraft:geometry']
     for family, original in [('zombie','dup'),('husk','dse')]:
-        spec=json.loads(personal.read('entity/'+original+'.json'))['minecraft:client_entity']['description']
+        spec=json.loads(actions.read('entity/'+original+'.json'))['minecraft:client_entity']['description']
         client=json.loads(standalone.read(entity_path(family)))
         out=client['minecraft:client_entity']['description']
         assert spec['identifier']==out['identifier']
@@ -19,7 +19,7 @@ def bridge(personal, standalone, z):
                     for stage in ['initialize','pre_animation']:
                         spec[key].setdefault(stage,[]).extend(s for s in out[key][stage] if 'v.ua_' in s)
                 out[key]=spec[key]
-        # Only the installed pack supplies the animations. Expand its private rig
+        # Only the installed pack supplies the animations. Expand its rig
         # to the same UV grid and use the same render passes and controller IDs.
         out['materials']={**spec['materials'],**out['materials']}
         out['textures']={**spec['textures'],**out['textures']}

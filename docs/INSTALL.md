@@ -1,11 +1,23 @@
-# Windows client installation
+# Installing fABs Undead Apocalypse
 
-This native mod targets Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14 client. Optional integrations target ModMenuBE 0.3.0 and TACZ Bedrock 1.2.0-beta.3.
+Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close the game or stop the server before updating. Back up the existing mod folder outside `mods`. Extract the matching ZIP into an empty `mods/UndeadApocalypse` directory with `manifest.json` beside `UndeadApocalypse.dll`. Restore only `config` and `data`. A clean install creates its configuration on first load.
 
-1. Compare the ZIP with its SHA-256 file. Close Minecraft before updating.
-2. Back up the whole existing UndeadApocalypse folder outside the mods directory. Install the new archive in a clean mods/UndeadApocalypse folder, with manifest.json beside UndeadApocalypse.dll. Restore config and data from the backup. Do not merge obsolete visual packs.
-3. If Overworld Mob Disabler is active, keep Vanilla Zombie enabled for ordinary and horde actors. For full Tissou rendering set Enable Tissou Textures on and Use Vanilla Skins off, including in any restored config. Keep Publish Skin Id enabled and start in mode 0. Do not activate the standalone mcpack alongside the DLL. See [the visual guide](TISSOU.md) for recovery and renderer checks.
-4. Use Vanilla Skins & Sounds switches all Tissou visuals and voices together. Rejoin the world to rebuild the resource stack. Restart the game if cached. Gameplay settings are polled every 40 simulation ticks or on /undead reload. Restart the game after changing other resource options. New attributes apply at spawn. See [TESTING.md](TESTING.md) for operator commands and acceptance checks.
-5. Both archives include Tissou 2.7. The public archive uses the Bedrock raid horn and a standalone blood mark and omits the other mods' private media. The personal build includes the original injury texture and horde scream. Keep it private. To build it using the matching release commit, extract the public archive into bin/UndeadApocalypse, run tools/menu.py and follow the personal import instructions in the repository README.
+## Client and locally hosted worlds
 
-Horde block breaking defaults off. Demolition TNT can damage terrain when enabled and the world rules permit it. Only run destructive scenarios in a disposable world. No world or runtime acceptance tests are performed by the build.
+Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock 1.2.0-beta.3 supplies gunfire events. Leave **Use Vanilla Skins & Sounds** off and choose **Automatic** for equipped animation packs. Rejoin after switching to vanilla, and restart if cached. Other appearance settings require a restart. See [visual checks](TISSOU.md).
+
+## Dedicated server
+
+Use **Server** on the Windows Bedrock Dedicated Server version supported by LeviLamina 26.60.14. Install LeviLamina for the server first. This archive ships the server mod, without a copy of Bedrock or the loader. If hosting a new world, allow the server to create it first and then stop the server. Set gameplay options in `mods/UndeadApocalypse/config/config.json` on the host.
+
+To deliver the bundled resources to joining clients, run this command from the stopped server's root in PowerShell 7, using the actual server world directory.
+
+```powershell
+./mods/UndeadApocalypse/server_resources.ps1 -World './worlds/Bedrock level'
+```
+
+The script puts the enabled resource IDs first in that world's `world_resource_packs.json`. It preserves other entries and backs up the existing file before changing it. Use `-WhatIf` to preview. LeviLamina discovers the pack directories under the mod. Repeat after a pack version change or server appearance switch. Clients must accept the server packs. Automatic local animation bridging requires the Client DLL on the viewing PC and the relevant animation pack enabled there. Check actual downloads, audio and visuals with a second client before using a production world.
+
+## Gameplay
+
+Disable the separate Overworld Mob Disabler to avoid conflicting filters. **Overworld hostile filter** and **Spawn independently of doMobSpawning** start on. They do not edit world rules. Gameplay values reload about every 40 simulation ticks or with `/undead reload`. Hand mining is opt-in. TNT and hand mining can permanently damage terrain when enabled. Use a disposable world for [testing](TESTING.md).

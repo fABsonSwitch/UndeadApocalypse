@@ -14,6 +14,45 @@ using namespace undead;
     } while (false)
 int main()
 {
+    {
+        Config options;
+        CHECK(ruleName("doMobSpawning","domobspawning") && ruleName("mobGriefing","mobgriefing"));
+        CHECK(ruleName("tntExplodes","tntexplodes") && !ruleName("tntExplosionDropDecay","tntexplodes"));
+        CHECK(automaticSpawns(false,options) && automaticSpawns(true,options));
+        options.independentSpawning=false;
+        CHECK(!automaticSpawns(false,options) && automaticSpawns(true,options));
+        for (auto id:{"minecraft:zombie","minecraft:drowned","minecraft:husk","minecraft:frostbite",
+                     "minecraft:pillager","minecraft:evocation_illager","vindicator","illusioner","ravager"})
+            CHECK(!filterHostile(id,true,true,options));
+        for (auto id:{"minecraft:zombie_villager_v2","minecraft:creeper","spider","phantom","witch","vex","skeleton"})
+            CHECK(filterHostile(id,false,true,options) && !filterHostile(id,true,false,options));
+        CHECK(filterHostile("mod:hostile",true,true,options) && !filterHostile("minecraft:cow",false,true,options));
+        options.overworldHostileFilter=false;
+        CHECK(!filterHostile("creeper",true,true,options));
+        for (auto cause:{Cause::Shot,Cause::Blood})
+        {
+            Memory memory;
+            CHECK(memory.remember({{12,64,0},cause,1,32,5,1,180},2,120));
+            CHECK(!memory.remember({{0,64,4},Cause::Steps,1,14,1,41,180},42,120));
+            CHECK(!memory.remember({{0,64,4},Cause::Impact,1,14,2,43,180},44,120));
+            CHECK(memory.remember({{0,64,4},Cause::Steps,1,14,1,123,180},124,120));
+            Investigation progress;
+            progress.begin(cause,144);
+            CHECK(!progress.advanced(146) && !progress.advanced(140) && progress.advanced(121) && !progress.advanced(1));
+        }
+        auto detour=approachPoint({0,64,0},{12,64,0},true,[](int,int y,int z){return y==64 && z>0;},1);
+        CHECK(detour && detour->x>0 && detour->z>0);
+        CHECK(randomHordeChance(0,false,options)==15 && randomHordeChance(50,true,options)==22.5 &&
+              randomHordeChance(200,true,options)==30);
+        options.daytimeChancePercent=options.nighttimeChancePercent=100;
+        for (unsigned day:{0u,1u,9u,10u,21u,77u})
+        {
+            Director roll;
+            CHECK(roll.update(day*24000+1000,5,true,options) && roll.random && roll.active);
+            roll.stop();
+            CHECK(!roll.update(day*24000+7000,5,true,options));
+        }
+    }
     for (bool front:{true,false})
         for (int mode=0;mode<4;++mode)
         {

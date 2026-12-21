@@ -130,7 +130,7 @@ inline bool supportsClimb(int64_t climber, float y, int64_t support, float base)
 // Path to a walkable point on this side of the obstruction. The target can be
 // on top of a tall pillar, so do not search only around the target's feet.
 template<class Walkable>
-std::optional<Point> approachPoint(Point from, Point goal, bool retry, Walkable walkable)
+std::optional<Point> approachPoint(Point from, Point goal, bool retry, Walkable walkable, int side=0)
 {
     float dx=goal.x-from.x, dz=goal.z-from.z;
     float distance=std::sqrt(dx*dx+dz*dz);
@@ -141,7 +141,8 @@ std::optional<Point> approachPoint(Point from, Point goal, bool retry, Walkable 
     for (int step=0; step<=3 && reach>step; ++step)
     {
         float t=(reach-step)/distance;
-        float x=from.x+dx*t, z=from.z+dz*t;
+        float offset=side*std::min(2.f,reach*.5f)/distance;
+        float x=from.x+dx*t-dz*offset, z=from.z+dz*t+dx*offset;
         for (int offset : {0,-1,1,-2,2,-3,3})
         {
             if (high && offset>1) continue;
@@ -188,6 +189,26 @@ struct Signal
     float radius, priority;
     uint64_t born, expires;
 };
+inline bool investigationCue(Cause type) { return type==Cause::Shot || type==Cause::Blood; }
+struct Investigation
+{
+    Cause cue=Cause::Group;
+    float startDistance=0;
+    bool moved=false;
+    void begin(Cause type,float d2)
+    {
+        cue=type;
+        startDistance=std::sqrt(d2);
+        moved=false;
+    }
+    bool advanced(float d2)
+    {
+        if (moved || !investigationCue(cue) || std::sqrt(d2)>startDistance-1.f) return false;
+        moved=true;
+        return true;
+    }
+};
+
 struct Memory
 {
     Point goal{};
@@ -202,7 +223,8 @@ struct Memory
         // new blood spot must be usable immediately after losing the target.
         bool freshCue=(cause==Cause::Sight || cause==Cause::Rally) && (s.type==Cause::Shot || s.type==Cause::Blood);
         if (tick >= s.expires || tick < s.born || s.born < seen ||
-            (s.born == seen && s.priority <= priority) ||
+            (s.born == seen && s.priority <= priority && !freshCue) ||
+            (tick < expires && investigationCue(cause) && !investigationCue(s.type) && s.priority<=priority) ||
             (!freshCue && tick < expires && s.priority < priority && s.born - seen < 20))
             return false;
         goal = s.pos;
@@ -358,6 +380,8 @@ class Field
                     if (d >= 1)
                         continue;
                     float value = s.priority * (1 - d) * age;
+                    // A nearby footstep, impact or reload must not hide the muzzle or a fresh stain.
+                    if (investigationCue(s.type)) value+=s.type==Cause::Shot ? 16.f : 8.f;
                     if (value > score)
                     {
                         score = value;

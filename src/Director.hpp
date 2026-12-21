@@ -276,7 +276,9 @@ struct Director
             {
                 auto window = windowAt(time);
                 auto chance=randomHordeChance(day,night,c);
-                if ((!night && hour<6000) || window<=lastWindow || chance<=0) return changed;
+                // Random windows begin on Day 0 and are independent of firstDay.
+                // Leave a short grace period after sunrise before rolling.
+                if ((!night && hour<1000) || window<=lastWindow || chance<=0) return changed;
                 lastWindow=window;
                 if (!chancePassed(chance,worldSeed^window)) return true;
                 launch(true, std::min(time + c.duration, day * 24000 + (night ? 24000 : 12000)), c);

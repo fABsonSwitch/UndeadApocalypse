@@ -1,4 +1,4 @@
-"""Read-only checks for a built ZIP. Pass --source for byte-level private-pack validation."""
+"""Read-only checks for a built ZIP. Pass --source for byte-level source validation."""
 import argparse
 import json
 import re
@@ -38,11 +38,13 @@ with ZipFile(args.file) as z:
         assert path+'.off' not in names
     assert not any('textures/entity/steve' in name or 'entity/player.' in name for name in names)
     manifest=read('manifest.json')
-    assert manifest['platform']=='client' and manifest['type']=='native'
+    assert manifest['platform'] in ('client','server') and manifest['type']=='native'
     dll=z.read(manifest['entry'])
     import hashlib
     assert hashlib.sha256(args.file.read_bytes()).hexdigest()==args.file.with_suffix('.zip.sha256').read_text().split()[0]
-    assert read('BUILD.json')['version'] in args.file.name
+    assert read('BUILD.json')['platform']==manifest['platform']
+    assert args.file.name==f"fABs-Undead-Apocalypse-{manifest['platform'].capitalize()}-x64-Windows.zip"
+    assert ('server_resources.ps1' in names)==(manifest['platform']=='server')
     assert read('BUILD.json')['version']=='v'+manifest['version']
     assert manifest['version'].encode() in dll
     assert re.fullmatch('[a-f0-9]{40}',read('BUILD.json')['commit'])
@@ -80,15 +82,19 @@ with ZipFile(args.file) as z:
         assert bb['uv']['uv_size']==[64,64] and 'flipbook' not in bb['uv']
         assert components['minecraft:particle_initial_speed']==0
         assert components['minecraft:emitter_rate_instant']['num_particles']==1
-    private=read('BUILD.json')['personal']
+    assert cfg['independentSpawning'] and cfg['overworldHostileFilter']
     rp='resource_packs/ua_visuals/'
     audio='resource_packs/ua_audio/'
     assert {'TISSOU.md','TISSOU-CREDITS.txt','library/audit.zip','library/registry.json','library/summary.json'}<=names
     assert not any(n.startswith(('config/','data/')) for n in names)
-    if not private:
-        from blood import public_mark
-        assert z.read(blood_path)==public_mark()
-        assert not any('actions.template' in n or 'bridge_' in n or 'horde_scream' in n for n in names)
+    with ZipFile('assets/integration.zip') as common:
+        assert len(common.namelist())==6
+        for name in common.namelist():
+            assert z.read(name)==common.read(name),name
+    assert z.read('resource_packs/ua_effects/sounds/ua/horde_scream.ogg').startswith(b'OggS')
+    for family in ('zombie','husk'):
+        assert 'library/'+family+'.actions.template' in names
+        assert rp+'models/entity/ua_bridge_'+family+'.geo.json' in names
     if args.awareness:
         with ZipFile(args.awareness) as jar:
             assert z.read(blood_path)==jar.read('assets/zombieawareness/textures/entities/bloodx64.png')
@@ -116,7 +122,7 @@ with ZipFile(args.file) as z:
         definitions=read('library/audio.template')
         assert definitions==read(audio+'sounds/sound_definitions.json')
         assert 'ua.horde' not in definitions['sound_definitions']
-        if private: assert 'ua.horde' in read('resource_packs/ua_effects/sounds/sound_definitions.json')['sound_definitions']
+        assert 'ua.horde' in read('resource_packs/ua_effects/sounds/sound_definitions.json')['sound_definitions']
         definitions['sound_definitions'].pop('ua.horde',None)
         assert definitions==json.loads(ref.read('sounds/sound_definitions.json'))
     if args.source:

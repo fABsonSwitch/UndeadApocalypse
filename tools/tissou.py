@@ -18,7 +18,7 @@ TYPES = 'plains desert jungle savanna snow swamp taiga'.split()
 LEVELS = 'stone iron gold emerald diamond'.split()
 TITLE = "UndeadApocalypse \u2014 Tissou Visual Parity"
 ROOT = Path('assets')
-PACK = ROOT / 'Tissou.mcpack'
+PACK = ROOT / 'tissou-data.zip'
 CHUNK = 64
 
 
