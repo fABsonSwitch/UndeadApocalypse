@@ -62,4 +62,4 @@ jobs:
           VERSION: ${{ needs.native.outputs.version }}
         run: |
           sha256sum -c *.sha256
-          gh release create "$VERSION" *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Development client 1.26.60.5 / LeviLamina 26.60.14. Bundled Tissou 2.7 textures and audio. Internal pack priority and ModMenuBE skin and voice switch. No companion download needed. See TISSOU.md in the ZIP. Visual, gameplay and multiplayer acceptance pending."
+          gh release create "$VERSION" *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Development client 1.26.60.5 / LeviLamina 26.60.14. Day 0 spawn retries, horde delivery, stacking, demolition, awareness and internal Tissou 2.7 resources. See REGRESSION.md and TESTING.md in the ZIP. The personal scream, original blood image and Marketplace bridge are excluded. Visual, gameplay and multiplayer acceptance pending."

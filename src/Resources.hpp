@@ -64,6 +64,23 @@ struct Skins
     }
 };
 
+// Only consider actual client definitions. Names can be arbitrary (for
+// example an animation pack need not call its zombie file zombie.entity.json).
+inline int clientFamily(std::string_view path,std::string_view data)
+{
+    if (!(path.starts_with("entity/") || path.starts_with("entity\\")) || !path.ends_with(".json") ||
+        data.size()>1024*1024 || data.find("minecraft:client_entity")==std::string_view::npos) return -1;
+    auto start=data.find("\"identifier\"");
+    if (start==std::string_view::npos) return -1;
+    start=data.find(':',start+12);
+    if (start==std::string_view::npos || (start=data.find('"',start+1))==std::string_view::npos) return -1;
+    auto end=data.find('"',++start);
+    auto id=data.substr(start,end-start);
+    if (!id.starts_with("minecraft:")) return -1;
+    if (id=="minecraft:zombie_villager") return 4;
+    return familyOf(id);
+}
+
 inline fs::path clientPath(fs::path const &root,int f)
 {
     return root/"resource_packs/ua_visuals/entity"/(std::string(families[f])+(f==3?"_v2":"")+".entity.json");
@@ -129,7 +146,7 @@ inline bool prepareResources(fs::path const &root, Config const &cfg,
         std::string name=families[f];
         bool show=visualEnabled(cfg,f);
         if (f==3) activateFile(visuals/"entity/zombie_villager.entity.json",show && !plain);
-        if (f<3) activateFile(visuals/"textures/entity/zombie"/(name+".png"),plain && show);
+        if (f<3) activateFile(visuals/"textures/entity/zombie"/(name+".png"),show);
         if (!show || plain)
         {
             activateFile(target,false);
@@ -155,6 +172,7 @@ inline bool prepareResources(fs::path const &root, Config const &cfg,
         if (!cfg.missingLimbs)
             for (auto &line:desc.at("scripts").at("initialize"))
                 if (line=="v.ua_limbs = 1;") line="v.ua_limbs = 0;";
+        activateFile(target,true);
         if (!fs::exists(target) || readFile(target)!=client) writeFile(target,client);
     }
     activateFile(visuals/"manifest.json",enabled);
@@ -172,6 +190,7 @@ inline bool prepareResources(fs::path const &root, Config const &cfg,
                              (event.ends_with(".say") || event.ends_with(".ambient"))?cfg.ambientPercent:100;
             for (auto &row:def.at("sounds")) row["volume"]=cfg.volumePercent*percent/10000.f;
         }
+        activateFile(audio,true);
         if (!fs::exists(audio) || readFile(audio)!=sound) writeFile(audio,sound);
     }
     return scream;

@@ -25,6 +25,35 @@ template <class F> bool rejects(F f)
 }
 int main(int argc, char **argv)
 {
+    if (argc==3)
+    {
+        // The files are mod checkpoints. Only decode snapshots in memory.
+        auto config=readFile(fs::path(argv[1]));
+        auto cfg=parseConfig(normalizeSettings(config));
+        CHECK(normalizeSettings(normalizeSettings(config))==normalizeSettings(config));
+        unsigned files=0,failedQueues=0;
+        for (auto &file:fs::directory_iterator(fs::path(argv[2])))
+        {
+            if (!file.is_regular_file() || file.path().extension()!=".json") continue;
+            Json data=readFile(file.path());
+            auto key=data.at("world").get<std::string>();
+            auto state=World::decode(key,data);
+            auto copy=World::decode(key,state.encode(key));
+            CHECK(copy.encode(key)==state.encode(key));
+            if (copy.director.active && copy.director.manual && !copy.director.successes)
+            {
+                ++failedQueues;
+                copy.director.stop();
+                CHECK(copy.director.launchManual(false,cfg));
+                CHECK(copy.director.spawned(cfg));
+                CHECK(copy.director.successes==1 && copy.director.announced());
+                CHECK(copy.speed.bonusPercent==state.speed.bonusPercent);
+            }
+            ++files;
+        }
+        std::cout<<files<<" mod checkpoints round-tripped, "<<failedQueues<<" zero-delivery queues simulated\n";
+        return files?0:1;
+    }
     if (argc == 2)
     {
         // Work on a copy, including when passed a real installed library.
@@ -38,6 +67,18 @@ int main(int argc, char **argv)
         auto registry=readFile(src/"registry.json");
         auto target=readFile(src/"zombie.template").at("minecraft:client_entity").at("description");
         auto other=target;
+        for (int f=0;f<4;++f)
+        {
+            auto bytes=readFile(src/(std::string(families[f])+".template")).dump();
+            CHECK(clientFamily("entity/other.json",bytes)==f);
+            CHECK(clientFamily("animations/zombie.json",bytes)==-1);
+            CHECK(clientFamily("entity/player.json",R"({"minecraft:client_entity":{"description":{"identifier":"minecraft:player"}}})")==-1);
+        }
+        CHECK(clientFamily("entity/test.json",R"({"minecraft:client_entity":{"description":{"identifier":"mod:zombie"}}})")==-1);
+        CHECK(clientFamily("entity/test.json",R"({"minecraft:client_entity":{"description":{"identifier":"minecraft:zombie_villager"}}})")==4);
+        auto fallback=root/"resource_packs/ua_visuals/textures/entity/zombie/zombie.png";
+        fs::create_directories(fallback.parent_path());
+        writeFile(fallback,Json::object());
         other["geometry"]["default"]="geometry.unknown";
         CHECK(!adoptMotion(target,other));
         other["geometry"]["default"]="geometry.zombie.v1.8";
@@ -103,9 +144,9 @@ int main(int argc, char **argv)
         CHECK(spec["render_controllers"].size()==26 && spec["scripts"]["initialize"].back()=="v.ua_limbs = 0;");
         c.vanillaSkins=true;
         prepareResources(root,c);
-        CHECK(!fs::exists(active) && !fs::exists(manifest));
+        CHECK(!fs::exists(active) && !fs::exists(manifest) && !fs::exists(fallback));
         prepareResources(root,Config{});
-        CHECK(fs::exists(active) && fs::exists(manifest));
+        CHECK(fs::exists(active) && fs::exists(manifest) && fs::exists(fallback));
         auto sounds=readFile(root/"resource_packs/ua_audio/sounds/sound_definitions.json");
         CHECK(sounds.at("sound_definitions").at("mob.zombie.say").at("sounds").size()==195);
         std::cout<<"Resource round trip passed\n";

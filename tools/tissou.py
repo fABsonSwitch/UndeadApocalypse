@@ -264,8 +264,8 @@ def motion(classic, family):
     scripts['animate'].insert(0, 'humanoid_big_head_controller')
     return dict(animations=animations,scripts=scripts,enable_attachables=True,
                 identifier='minecraft:'+family+('_v2' if family=='zombie_villager' else ''),
-                min_engine_version='1.26.60',spawn_egg=dict(texture='spawn_egg_'+family),
-                materials=dict(default='entity_alphatest',glow='entity_alphatest'),
+                min_engine_version='1.8.0',spawn_egg=dict(texture='spawn_egg_'+family),
+                materials=dict(default='zombie' if family=='zombie' else 'entity_alphatest',glow='entity_alphatest'),
                 textures={},geometry={},render_controllers=[])
 
 
@@ -293,7 +293,7 @@ def skin_client(files, z, family, rows, model, classic, entries):
     files['models/entity/ua_'+family+'.geo.json'] = dump(geo)
     scripts = spec['scripts']
     marker = 220000 + 10000*FAMILIES.index(family)
-    scripts['initialize'] += [f'v.ua_local = math.random_integer(1, {len(rows)});','v.ua_limbs = 1;']
+    scripts['initialize'] += [f'v.ua_local = 1 + math.floor(math.random(0.0, {len(rows)-1}.999));','v.ua_limbs = 1;']
     scripts['pre_animation'].append(
         f'v.ua_id = (q.skin_id > {marker} && q.skin_id <= {marker+len(rows)}) ? q.skin_id - {marker} : v.ua_local;')
     for side in ['left','right']:
@@ -404,8 +404,8 @@ def save_zip(path,files):
 def compile_pack(z,report,catalog,events,reference):
     model, classic = reference_inputs(reference)
     manifest = dict(format_version=2,header=dict(name=TITLE,description="Tissou's Zombie Pack 2.7 | UndeadApocalypse",
-        uuid='ad30671d-03db-4292-a006-8cd30c363d7d',version=[2,7,1],min_engine_version=[1,26,60]),
-        modules=[dict(type='resources',uuid='08b6e7d7-e82d-4624-9acf-70293db8cd05',version=[2,7,1])])
+        uuid='ad30671d-03db-4292-a006-8cd30c363d7d',version=[2,7,2],min_engine_version=[1,26,40]),
+        modules=[dict(type='resources',uuid='08b6e7d7-e82d-4624-9acf-70293db8cd05',version=[2,7,2])])
     files = {'pack_icon.png':Path('icon.png').read_bytes(),'manifest.json':dump(manifest),
         'CREDITS.txt':Path('docs/TISSOU-CREDITS.txt').read_bytes()}
     entries = report['entries']

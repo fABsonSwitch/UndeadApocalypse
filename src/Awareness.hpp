@@ -32,7 +32,10 @@ enum class Cause
     Impact,
     Melee,
     Jump,
-    Explosion
+    Explosion,
+    Sight,
+    Retaliation,
+    Rally
 };
 inline float shotRadius(int distance, bool silent, const Config &c)
 {
@@ -108,7 +111,7 @@ inline unsigned ordinarySight(bool sneaking, const Config &cfg, bool moving = fa
 inline bool canStack(Point feet, Point goal, bool blocked, bool headroom, bool breaking)
 {
     float x = feet.x - goal.x, z = feet.z - goal.z;
-    return !breaking && headroom && (blocked || (goal.y > feet.y + .5f && x*x + z*z < 6.25f));
+    return !breaking && headroom && goal.y > feet.y + .5f && x*x + z*z <= (blocked ? 16.f : 6.25f);
 }
 inline bool supportsClimb(int64_t climber, float y, int64_t support, float base)
 {

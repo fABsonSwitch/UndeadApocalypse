@@ -2,23 +2,19 @@
 
 **Prerelease for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. The repository's **UndeadApocalypse — Tissou Visual Parity** mcpack is for developer comparisons in isolation. Never run both copies together. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
 
-## Internal pack update from dev.16
+## Internal pack update for dev.18
 
-The mod marks its resource manifests hidden and promotes its own entries in the merged client stack. The **Use Vanilla Skins & Sounds** switch defaults off. Turning it on removes the Tissou visuals and voice packs from the next client stack while retaining blood and the personal horde warning. Other active packs can supply their own skins or sounds in vanilla mode. Remove the temporary priority workaround and Day Guard from the test world's active packs if previously enabled. No world settings are modified by this release.
+The mod marks its resource manifests hidden and promotes its own entries in the merged client stack. The **Use Vanilla Skins & Sounds** switch defaults off. Turning it on removes the Tissou visuals and voice packs from the next client stack while retaining blood and the personal horde warning. Other active packs can supply their own skins or sounds in vanilla mode. No companion pack is required. No world settings are modified by this release.
 
 Use **/undead assets status** after rejoining. The expected merged value is 7 with visuals and voices, 5 with voices muted and 4 in vanilla mode. Unknown or -1 means the hook has not observed that stack. These numbers do not verify rendering. If cached, restart Minecraft. Internal files remain accessible on disk. Menu visibility, priority, switching and every third-party combination require game testing.
 
 Automatic mode checks active client definitions at standard paths for compatible animation scripts and recognizes the supplied Actions & Stuff UUID for the personal bridge. It leaves global animations and player resources untouched. Smooth Moves, Prizma and other packs using different rigs, obfuscated paths or custom controllers can fall back to standard motions. No frostbite override is included. Audio comes from the source's matching events. It contains no distinct drowned recordings.
 
-## First five minutes
+## Reading diagnostics
 
-Use a disposable, flat Overworld on Normal with commands enabled. Start with other animation and mob texture packs disabled. Use a clear, dry, level floor with at least 8 blocks ahead. Look toward the horizon. For long inspections use Creative, then Survival for combat.
+Use [the short checklist](TESTING.md) for game acceptance. The optional commands below isolate a specific appearance. Aim at an exposed actor and run **/undead visual inspect**. A published SkinId reports the requested slot. Fallback means client choice and multiplayer agreement remain unknown.
 
-- [ ] Run `/undead version`, `/undead assets status`, `/undead assets count` and `/undead assets validate`. Check for three packs seen, standard mode, masks on, the counts below and a passing registry. The stack hook observes names at resource initialization. Unknown means no observation. Seen cannot establish which pack won a conflicting entity definition.
-- [ ] Use the four spawn commands below. Walk around each mob. Check head, body, clothes, hands, legs, feet and back. Reject a floating head, white body, invisible mob, purple texture or wrong limb. Try a normal spawn egg too.
-- [ ] Aim at each mob and use **/undead visual inspect**. Confirm the assigned number and published SkinId. A fallback means the server cannot guarantee the requested appearance or multiplayer agreement. Stop the numbered checks if it appears.
-- [ ] Use **/undead visual test emissive** in a dark room. Compare against a torch and against the same test with masks disabled after restart. Use **/undead visual test limbs** for an intact and an armless mob.
-- [ ] Record **/undead assets errors**, the content log, version, renderer and a front/back screenshot for failures. The error counter measures failed publication attempts. Each actor can contribute several attempts.
+**/undead assets priority** shows base and merged masks. **/undead assets resolve** also reports cumulative read observations since process startup. The family bits are zombie 1, husk 2, drowned 4, villager v2 8 and legacy villager 16. The separate asset bits represent controller files 1, rigs 2, base PNGs 4, mask resources 8, voices 16 and warning 32. Zero means no observed read on the supported hooks. Engine caches and other loaders may bypass these hooks. The supplied counter covers replacement bytes. The loader counter only covers the exported paired-resource overload. Neither verifies pixels, audible playback or a specific shader.
 
 ~~~text
 /undead visual spawn zombie 10
@@ -73,7 +69,7 @@ White uses zombie 10, gold uses 272, single uses 8, none uses 539 and armless us
 
 ## Settings and recovery
 
-The main vanilla switch takes effect on resource stack rebuild. Restart after changing individual presentation settings. Enable Tissou Textures is on by default. Use Vanilla Skins overrides it. Existing saved settings take precedence. Husk, drowned and zombie villager switches work independently. Original emissive masks and Missing Limbs default on. Visual Logging adds rate-limited diagnostic output. Keep Publish Skin Id on for native selection. Mode 0 checks for compatible active animation packs. Modes 1 and 2 use the standard renderer. Mode 3 uses the local bridge if present, otherwise standard. Mode 4 only replaces one static adult texture each for zombie, husk and drowned. Use Vanilla Skins to bypass visual changes while retaining gameplay, audio and blood.
+The main vanilla switch takes effect on resource stack rebuild. Restart after changing individual presentation settings. Enable Tissou Textures is on by default. Use Vanilla Skins overrides it. Existing saved settings take precedence. Husk, drowned and zombie villager switches work independently. Original emissive masks and Missing Limbs default on. Visual Logging adds rate-limited diagnostic output. Keep Publish Skin Id on for native selection. Mode 0 checks for compatible active animation packs. Modes 1 and 2 use the standard renderer. Mode 3 uses the local bridge if present, otherwise standard. Mode 4 only replaces one static adult texture each for zombie, husk and drowned. Use Vanilla Skins & Sounds to bypass Tissou visuals and voices while retaining gameplay, the personal scream and blood.
 
 For missing skins check version, pack status, priority and the content log before changing worlds. Restart after changing settings. If the game cannot start, close Minecraft, move the new folder outside mods and restore the previous complete folder. Keep the original backup until load, join and save checks pass.
 

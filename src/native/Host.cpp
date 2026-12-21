@@ -1,6 +1,7 @@
 #define UA_STR_IMPL(value) #value
 #define UA_STR(value) UA_STR_IMPL(value)
-#include "Awareness.hpp"
+#include "Runtime.hpp"
+#include <ll/api/memory/Hook.h>
 #include "Resources.hpp"
 #include "Storage.hpp"
 #include <deque>
@@ -76,6 +77,7 @@ namespace undead
 using namespace ll::event;
 using Id = int64_t;
 int observedPacks();
+std::string loadEvidence();
 int mergedPacks();
 int motionIntegration();
 void presentationRoot(fs::path const &);
@@ -156,7 +158,11 @@ struct Brain
 {
     Memory memory;
     uint64_t retry = 0;
-    bool pursuing = false;
+    bool pursuing = false, suppressed = false, stackingTest=false;
+    uint64_t lifted=0, checkMotion=0;
+    std::optional<Point> previous;
+    std::optional<Signal> heard, smelled;
+    std::optional<Point> seen;
     Id lastTarget = -1;
     uint64_t seenTargetUntil = 0;
     uint64_t alertAfter = 0, pathAfter = 0;
@@ -200,7 +206,21 @@ struct Session
     uint64_t acceptedPaths = 0, rejectedPaths = 0;
     uint64_t throws = 0, detonations = 0, arrivals = 0;
     std::vector<Id> burning;
-    double daytimeCredit = 0;
+    struct Receipt { Id id; uint64_t due; };
+    std::deque<Receipt> receipts;
+    unsigned earlyLoss=0,retained=0,callbacks=0;
+    bool confirm(SpawnLog &log,Id id,Point pos)
+    {
+        if (receipts.size()<512) receipts.push_back({id,tick+4});
+        return log.accept(id,pos,tick);
+    }
+    PopulationClock population;
+    SpawnLog ambient, horde, demo;
+    unsigned living=0,eligible=0,packets=0,events=0,stackEligible=0,stackTrying=0,supports=0;
+    uint64_t stackRejected=0, vetoes=0, nextDelivery=0;
+    float height=0;
+    std::string stackReason="none", commandResult="none", lastHorde="none", lastTest="none", lastTnt="none", blocked="waiting for tick";
+    bool tnt=false,grief=false,automatic=false;
     uint32_t sounds = 0;
     size_t turn = 0;
     bool dirty = false;
@@ -223,7 +243,7 @@ struct Session
                 auto found=brains.find(key);
                 if (found==brains.end()) continue;
                 auto const &b=found->second;
-                if (b.lastTarget==-1 || b.memory.cause!=Cause::Group ||
+                if (b.lastTarget==-1 || (b.memory.cause!=Cause::Sight && b.memory.cause!=Cause::Rally && b.memory.cause!=Cause::Retaliation) ||
                     b.memory.expires<=tick || b.seenTargetUntil<=tick) continue;
                 auto p=b.memory.goal;
                 m.goal={p.x,p.y,p.z};
@@ -236,7 +256,7 @@ struct Session
     }
     void forget(Id key)
     {
-        brains.erase(key);
+        if (brains.erase(key)) std::erase(queue,key);
         absent.erase(key);
         if (state.members.erase(key))
             dirty = true;
@@ -253,7 +273,9 @@ class Host
     bool privateAssets = false;
     Skins skins;
     Config startup;
-    std::string assetError;
+    std::string assetError,configError,gameError;
+    unsigned missingEvents=0;
+    bool registered=false,taczEvents=false;
     unsigned skinFailures=0;
     fs::file_time_type configTime{};
     std::vector<Variant> variants;
@@ -265,12 +287,20 @@ class Host
     {
         auto p = EventBus::getInstance().emplaceListener<E>([this, f = std::move(f)](E &event) {
             std::lock_guard lock(gate);
-            f(event);
+            try { f(event); }
+            catch (std::exception const &ex)
+            {
+                if (gameError!=ex.what()) mod.getLogger().error("Event {} failed: {}",typeid(E).name(),ex.what());
+                gameError=ex.what();
+            }
         });
         if (p)
             listeners.push_back(p);
         else
+        {
+            ++missingEvents;
             mod.getLogger().warn("Event unavailable: {}", typeid(E).name());
+        }
     }
     void config()
     {
@@ -303,6 +333,7 @@ class Host
             writeFile(path, merged);
             stamp = fs::last_write_time(path);
         }
+        configError.clear();
         cfg = next;
         startup.vanillaSkins=cfg.vanillaSkins;
         startup.tissouTextures=cfg.tissouTextures;
@@ -323,7 +354,7 @@ class Host
             if (!cfg.enabled) world->traces.clear();
             for (auto &[id, b] : world->brains)
             {
-                if (!b.pursuing && b.memory.cause != Cause::Group) b.memory = {};
+                if (!b.pursuing && b.memory.cause!=Cause::Rally && b.memory.cause!=Cause::Sight) b.memory = {};
                 b.retry = 0;
                 b.lastInvestigation.reset();
             }
@@ -364,7 +395,7 @@ class Host
             auto &b=w->brains.at(id);
             b.lastTarget=m.lastTarget;
             b.seenTargetUntil=std::min(m.recall,cfg.memoryTicks);
-            b.memory={{m.goal[0],m.goal[1],m.goal[2]},b.seenTargetUntil,0,1};
+            b.memory={{m.goal[0],m.goal[1],m.goal[2]},b.seenTargetUntil,0,1,Cause::Rally,m.lastTarget};
         }
         world = std::move(w);
     }
@@ -499,6 +530,7 @@ class Host
             mod.getLogger().warn("Skipping unsupported TACZ ABI");
             return;
         }
+        auto before=listeners.size();
         listen<ev::GunFirePostEvent>([this](ev::GunFirePostEvent &e) {
             if (e.getLogicalSide() != LogicalSide::SERVER || !active() || !cfg.tacz || !cfg.sound ||
                 world->sounds >= cfg.eventBudget)
@@ -525,6 +557,7 @@ class Host
             if (cfg.tacz && !e.isCancelled())
                 noise(e.getAmmo(), {e.getHitX(), e.getHitY(), e.getHitZ()}, Cause::Impact, cfg.impactRadius, 2);
         });
+        taczEvents=listeners.size()==before+4;
     }
 
     static void adjust(Mob &mob, Attribute const &attr, float ratio, bool maximum = false)
@@ -547,6 +580,7 @@ class Host
     {
         if (!privateAssets || !cfg.hordeSound) return;
         playClip(viewer,"ua.horde",screamVolume(cfg));
+        if (world) ++world->packets;
     }
     static void playClip(Player &viewer,std::string const &name,float volume)
     {
@@ -583,7 +617,7 @@ class Host
             mob.setCarriedItem(item);
         }
         mob.sendInventory(false);
-        return true;
+        return !ammo || (!mob.getCarriedItem().isNull() && mob.getCarriedItem().getTypeName()=="minecraft:tnt");
     }
 
     bool launchTnt(Level &level, Mob &mob, Player &target)
@@ -593,9 +627,9 @@ class Host
         auto velocity = throwVelocity(point(mob.getFeetPos()), p, point(target.getHeadPos()), uid(mob) ^ world->tick);
         auto entity = level.getActorFactory().createSpawnedActor(
             ActorDefinitionIdentifier("minecraft:tnt"), &mob, origin, Vec2{0,0});
-        if (!entity) return false;
+        if (!entity) { world->lastTnt="TNT factory refused"; return false; }
         auto explosive = entity->tryGetComponent<ExplodeComponent>();
-        if (!explosive) return false;
+        if (!explosive) { world->lastTnt="no ExplodeComponent"; return false; }
         explosive->mDestroyAffectedByGriefing = true;
         explosive->mFireAffectedByGriefing = true;
         explosive->mRequiresTntExplodeGameRuleEnabled = true;
@@ -605,7 +639,8 @@ class Host
         explosive->mFuseLength = 80;
         explosive->mIsFuseLit = true;
         auto *primed = level.addEntity(mob.getDimensionBlockSource(), std::move(entity));
-        if (!primed) return false;
+        if (!primed) { world->lastTnt="level rejected TNT"; return false; }
+        world->lastTnt="primed "+std::to_string(uid(*primed));
         primed->lerpMotion(Vec3{velocity.x,velocity.y,velocity.z});
         mob.swing(ActorSwingSource::ThrowItem, HandSlot::Mainhand);
         PlaySoundPacket sound;
@@ -657,7 +692,8 @@ class Host
         {
             if (!cfg.demolition || !cfg.burningDetonation) break;
             auto *a = level.fetchEntity(ActorUniqueID{id},false);
-            if (!a || !a->isAlive() || !overworld(*a) || !w.state.members.contains(id) || !enabled) continue;
+            if (!a || !a->isAlive() || !overworld(*a) || !w.state.members.contains(id) || !enabled ||
+                !zombie(*a) || w.state.members.at(id).variant!="demolition") continue;
             auto pos = a->getFeetPos();
             noise(*a,point(pos),Cause::Explosion,cfg.explosionRadius,7);
             auto &region = a->getDimensionBlockSource();
@@ -680,25 +716,34 @@ class Host
             auto *a = level.fetchEntity(ActorUniqueID{id},false);
             if (!a || !overworld(*a) || !zombie(*a) || !a->isAlive()) continue;
             auto &mob = static_cast<Mob &>(*a);
-            if (member.ammo == -2)
+            if (member.ammo==-2)
             {
-                member.ammo = cfg.demolitionAmmo ? int(cfg.demolitionAmmo) : -1;
-                if (!equipTnt(mob,member.ammo)) member.ammo = 0;
-                w.dirty = true;
+                member.ammo=ammoFor(cfg);
+                w.dirty=true;
             }
-            if (!enabled || !member.ammo || mob.getCarriedItem().isNull() || mob.getCarriedItem().getTypeName() != "minecraft:tnt") continue;
+            if (!enabled || !member.ammo) continue;
+            if (member.cooldown)
+            {
+                // The Java goal only ticks for a player within squared distance 18.
+                for (auto *p:players)
+                    if (uid(*p)==mob.mTargetId->rawID && point(p->getFeetPos()).distance2(point(mob.getFeetPos()))<18.f)
+                    { --member.cooldown; w.dirty=true; break; }
+                continue;
+            }
+            if ((mob.getCarriedItem().isNull() || mob.getCarriedItem().getTypeName()!="minecraft:tnt") &&
+                !equipTnt(mob,member.ammo))
+            {
+                w.lastTnt="equip refused";
+                member.cooldown=40;
+                continue;
+            }
             for (auto *player : players)
             {
                 if (uid(*player) != mob.mTargetId->rawID) continue;
-                float d = point(player->getFeetPos()).distance2(point(mob.getFeetPos()));
-                if (d >= 18) break;
-                if (member.cooldown)
-                {
-                    --member.cooldown;
-                    w.dirty = true;
-                    break;
-                }
-                if (!canThrow(d, mob.canSee(player->getHeadPos(), ShapeType::Collision),member.ammo,0)) break;
+                float d=point(player->getFeetPos()).distance2(point(mob.getFeetPos()));
+                if (d<=5 || d>=18) { w.lastTnt="outside throw range"; break; }
+                if (!canThrow(d,mob.canSee(player->getHeadPos(),ShapeType::Collision),member.ammo,member.cooldown))
+                { w.lastTnt="target occluded"; break; }
                 if (!launchTnt(level,mob,*player))
                 {
                     member.cooldown = 20;
@@ -720,75 +765,95 @@ class Host
         auto &region = target.getDimensionBlockSource();
         auto seed = mix(w.state.director.start + ++w.attempt + w.tick * 37);
         auto origin = point(target.getFeetPos());
-        auto p = candidate(origin, seed, cfg);
-        int x = int(std::floor(p.x)), z = int(std::floor(p.z)), cy = int(std::floor(p.y));
-        if (!region.hasChunksAt(BlockPos{x, cy, z}, 0, false))
-            return false;
-        bool controlled = benchmark && managedScenario(w.scenario);
-        bool outside = region.canSeeSky(target.getFeetBlockPos());
-        auto &v = controlled ? variants.at(w.scenario == "demolition" ? 2 : 0) : choose(variants, w.day(), seed + 5);
-        for (int i = 0; i <= 32; ++i)
+        auto &log=benchmark?w.demo:natural?w.ambient:w.horde;
+        ++log.attempts;
+        const bool controlled=benchmark && managedScenario(w.scenario);
+        auto distances=cfg;
+        if (controlled)
         {
-            int y = cy + spawnOffset(i);
-            if (y <= -64 || y >= 319)
-                continue;
-            if (!region.isSolidBlockingBlock(x, y - 1, z) || !region.getBlock(BlockPos{x, y, z}).isAir() ||
-                !region.getBlock(BlockPos{x, y + 1, z}).isAir())
-                continue;
-            auto const &floor = region.getBlock(BlockPos{x,y-1,z});
-            bool full = floor.mDirectData->mIsFullBlock;
-            if (!full)
+            distances.minSpawn=w.scenario=="demolition"?3:4;
+            distances.maxSpawn=w.scenario=="demolition"?6:10;
+        }
+        auto p=candidate(origin,seed,distances);
+        int x=int(std::floor(p.x)),z=int(std::floor(p.z)),cy=int(std::floor(p.y));
+        if (!region.hasChunksAt(BlockPos{x,cy,z},0,false)) return log.reject("unloaded column");
+        // Work from the terrain down. A heightmap may point at foliage, a roof or
+        // the first air cell. Do not demand direct skylight under a tree.
+        int top=region.getHeightmapPos(BlockPos{x,cy,z}).y;
+        bool outdoor=region.canSeeSky(target.getFeetBlockPos()) || controlled || natural;
+        int high=std::min(318,cy+24),low=std::max(-63,cy-32);
+        if (outdoor && top>=low && top<=high) high=std::min(high,top+2);
+        auto const &v=controlled?variants.at(w.scenario=="demolition"?2:0):
+                      natural?variants.front():choose(variants,w.day(),seed+5);
+        auto passable=[&](BlockPos at){
+            auto const &b=region.getBlock(at);
+            return clearSpace(b.isAir(),b.getTypeName(),region.getExtraBlock(at).getTypeName());
+        };
+        std::string_view why="no dry solid surface in vertical range";
+        for (int y=high;y>=low;--y)
+        {
+            BlockPos below{x,y-1,z};
+            auto const &floor=region.getBlock(below);
+            if (floor.isAir() || !usableGround(floor.getTypeName(),region.isSolidBlockingBlock(below))) continue;
+            if (!passable({x,y,z}) || !passable({x,y+1,z})) { why="blocked feet or head"; continue; }
+            if (outdoor && top>y+2 && !region.canSeeSky(BlockPos{x,y+1,z}))
             {
-                auto top=surface(region,BlockPos{x,y-1,z},Vec3{p.x,float(y),p.z});
-                full=top && std::abs(*top-y)<.01f;
+                bool covered=false;
+                for (int k=y+2;k<=std::min({top,y+18,319});++k)
+                {
+                    BlockPos roof{x,k,z};
+                    auto const &block=region.getBlock(roof);
+                    if (region.isSolidBlockingBlock(roof) && !block.getTypeName().ends_with("leaves"))
+                    { covered=true; break; }
+                }
+                if (covered || top>y+18) { why="covered cave or roof"; continue; }
             }
-            if (!safeFloor(floor.getTypeName(),full,
-                           region.getLiquidBlock(BlockPos{x,y,z}).isAir() && region.getLiquidBlock(BlockPos{x,y+1,z}).isAir(),
-                           !outside || region.canSeeSky(BlockPos{x,y,z}),outside)) continue;
-            p.y = float(y);
-            if (p.distance2(origin) > cfg.maxSpawn * cfg.maxSpawn)
-                continue;
-            for (auto *a : players)
-                if (point(a->getFeetPos()).distance2(p) < cfg.minSpawn * cfg.minSpawn)
-                    return false;
-            Vec3 pos{p.x, p.y, p.z};
-            if (!region
-                     .fetchEntities(nullptr, AABB{{p.x - .35f, p.y, p.z - .35f}, {p.x + .35f, p.y + 1.95f, p.z + .35f}},
-                                    true, false)
-                     .empty())
-                return false;
+            p.y=float(y);
+            if (!controlled && p.distance2(origin)>cfg.maxSpawn*cfg.maxSpawn)
+                return log.reject("outside spawn radius");
+            for (auto *a:players)
+            {
+                float radius=controlled && a==&target?float(distances.minSpawn):float(cfg.minSpawn);
+                if (point(a->getFeetPos()).distance2(p)<radius*radius)
+                    return log.reject("inside player exclusion radius");
+            }
+            Vec3 pos{p.x,p.y,p.z};
+            for (Actor *occupant:region.fetchEntities(nullptr,AABB{{p.x-.35f,p.y,p.z-.35f},{p.x+.35f,p.y+1.98f,p.z+.35f}},true,false))
+                if (occupant && occupant->isAlive()) return log.reject("occupied spawn box");
             ActorDefinitionIdentifier type(v.entity);
             auto *mob = level.getSpawner().spawnMob(region, type, nullptr, pos, false, false, false);
-            if (!mob)
-                return false;
+            if (!mob) return log.reject("native spawn returned null (check spawn filters)");
             auto key = uid(*mob);
-            assignSkin(*mob);
+            if (mob->mRemoved) { w.forget(key); return log.reject("removed on spawn, check mob filters"); }
+            auto discard=[&](std::string_view reason){ w.forget(key); mob->remove(); return log.reject(reason); };
             if (!mob->isAlive() || !zombie(*mob) || removeBaby(*mob, cfg))
             {
-                mob->remove();
-                return false;
+                return discard(!mob->isAlive()?"spawn removed":!zombie(*mob)?"unexpected actor type":"baby excluded");
             }
             daylight(*mob, cfg.daylightBurning);
+            assignSkin(*mob);
             if (benchmark)
             {
                 if (!mob->addTag("ua_benchmark") && !mob->hasTag("ua_benchmark"))
                 {
-                    mob->remove();
-                    return false;
+                    return discard("test tag refused");
                 }
             }
             if (natural && !controlled)
             {
                 w.track(key);
+                if (!w.brains.contains(key)) return discard("tracking capacity");
                 if (benchmark) w.testActors.push_back(key);
-                return true;
+                return w.confirm(log,key,p);
             }
             if (!mob->addTag("ua_horde") && !mob->hasTag("ua_horde"))
             {
-                mob->remove();
-                return false;
+                return discard("horde tag refused");
             }
-            mob->addTag("ua_variant_" + v.name);
+            if (!mob->addTag("ua_variant_"+v.name) && !mob->hasTag("ua_variant_"+v.name))
+                return discard("variant tag refused");
+            if (v.name=="demolition" && !equipTnt(*mob,ammoFor(cfg)))
+                return discard("TNT equip failed");
             auto speed =
                 v.speed * w.state.speed.multiplier(w.overworldPlayers, cfg) *
                 (1.f + (int(mix(seed + 9) % (2 * cfg.randomSpeedPercent + 1)) - int(cfg.randomSpeedPercent)) / 100.f);
@@ -801,27 +866,25 @@ class Host
                 mob->heal(mob->getMaxHealth());
             w.state.members[key] = {uid(target), speed, w.state.director.latest / 24000, v.name};
             w.state.members[key].benchmark=benchmark;
+            if (v.name=="demolition") w.state.members[key].ammo=ammoFor(cfg);
             w.track(key);
             auto entry = w.brains.find(key);
             if (entry == w.brains.end())
             {
-                w.forget(key);
-                mob->remove();
-                return false;
+                return discard("tracking capacity");
             }
             auto &brain = entry->second;
-            if (benchmark)
-            {
-                w.testActors.push_back(key);
-                target.sendMessage("UA " + w.scenario + " actor " + std::to_string(key));
-            }
-            brain.memory = {origin, w.tick + cfg.memoryTicks, w.tick, 1};
-            brain.lastTarget = uid(target);
-            brain.seenTargetUntil = w.tick + cfg.memoryTicks;
-            w.dirty = true;
-            return true;
+            if (benchmark) w.testActors.push_back(key);
+            brain.stackingTest=controlled && (w.scenario=="stacking" || w.scenario=="climbing");
+            brain.memory={origin,w.tick+cfg.memoryTicks,w.tick,1,Cause::Rally,uid(target)};
+            brain.lastTarget=uid(target);
+            brain.seenTargetUntil=w.tick+cfg.memoryTicks;
+            mob->setTarget(&target);
+            brain.pursuing=true;
+            w.dirty=true;
+            return w.confirm(log,key,p);
         }
-        return false;
+        return log.reject(why);
     }
 
     // Only a sustained approach to the same door or pane can open a breach.
@@ -847,54 +910,80 @@ class Host
 
     void climb(Level &level, uint64_t day)
     {
-        if (!cfg.hordeClimbing || day < cfg.climbStartDay) return;
-        auto &w = *world;
-        float reach = .225f * cfg.climbStrengthPercent / 100.f;
-        for (auto const &[id, member] : w.state.members)
+        auto &w=*world;
+        w.stackEligible=w.stackTrying=w.supports=0;
+        w.height=0;
+        if (!cfg.hordeClimbing || w.state.members.empty()) return;
+        auto reject=[&](char const *why) { ++w.stackRejected; w.stackReason=why; };
+        // Rotate even at the maximum configured population. The lower actor is
+        // the support and never receives a matching reciprocal impulse.
+        unsigned checks=0;
+        size_t index=0, total=w.state.members.size();
+        for (auto const &[id,member]:w.state.members)
         {
-            if ((w.tick + id) % 2) continue;
-            auto brain = w.brains.find(id);
-            if (brain == w.brains.end() || brain->second.obstacle || brain->second.memory.expires <= w.tick) continue;
-            auto *actor = level.fetchEntity(ActorUniqueID{id}, false);
+            auto slot=(index++ + w.tick*64)%total;
+            auto it=w.brains.find(id);
+            if (it==w.brains.end()) continue;
+            auto &b=it->second;
+            if (day<cfg.climbStartDay && !b.stackingTest) continue;
+            if (b.memory.expires<=w.tick || b.lastTarget==-1 || b.seenTargetUntil<=w.tick) continue;
+            auto *actor=level.fetchEntity(ActorUniqueID{id},false);
             if (!actor || !actor->isAlive() || !overworld(*actor) || !zombie(*actor)) continue;
-            auto feet = actor->getFeetPos();
-            auto &region = actor->getDimensionBlockSource();
-            auto goal = brain->second.memory.goal;
-            auto pos = actor->getFeetBlockPos();
-            auto face = ahead(*actor,goal);
-            if (!region.hasChunksAt(face,0,false)) continue;
-            bool wall = region.isSolidBlockingBlock(face.x,face.y+1,face.z);
-            bool free = !region.isSolidBlockingBlock(pos.x,pos.y+2,pos.z);
-            if (!canStack(point(feet),goal,wall,free,brain->second.obstacle.has_value())) continue;
-            Vec3 extent{reach,.225f,reach};
-            bool supported = false;
-            for (Actor *other : region.fetchEntities(nullptr,AABB{feet-extent,feet+extent},true,false))
+            ++w.stackEligible;
+            auto feet=actor->getFeetPos();
+            auto goal=b.memory.goal;
+            auto dy=goal.y-feet.y;
+            w.height=std::max(w.height,dy);
+            if (dy<=.5f || slot>=64 || checks>=512) continue;
+            auto &region=actor->getDimensionBlockSource();
+            auto pos=actor->getFeetBlockPos();
+            auto face=ahead(*actor,goal);
+            if (!region.hasChunksAt(face,0,false)) { reject("unloaded"); continue; }
+            auto wall=region.isSolidBlockingBlock(face.x,face.y+1,face.z);
+            bool free=!region.isSolidBlockingBlock(pos.x,pos.y+2,pos.z);
+            if (!canStack(point(feet),goal,wall,free,b.obstacle.has_value()))
+            { reject(!free?"ceiling":b.obstacle?"breaking":"approaching"); continue; }
+            ++w.stackTrying;
+            bool supported=false;
+            float baseY=feet.y-2.f;
+            unsigned local=0;
+            for (Actor *other:region.fetchEntities(nullptr,AABB{feet-Vec3{.62f,2.f,.62f},feet+Vec3{.62f,.24f,.62f}},true,false))
             {
-                if (other == actor || !other->isAlive() || !zombie(*other)) continue;
-                auto key = uid(*other);
-                if (!w.state.members.contains(key) || !supportsClimb(id,feet.y,key,other->getFeetPos().y)) continue;
-                supported = true;
-                break;
+                if (++local>32 || ++checks>512) break;
+                if (!other || other==actor || !other->isAlive() || !zombie(*other)) continue;
+                auto key=uid(*other);
+                auto base=point(other->getFeetPos());
+                if (!w.state.members.contains(key) || !supportContact(id,point(feet),key,base,cfg.climbStrengthPercent,
+                    other->getStatusFlag(ActorFlags::Baby))) continue;
+                supported=true;
+                baseY=std::max(baseY,base.y);
             }
-            if (!supported) continue;
-            auto velocity = actor->getPosDelta();
-            auto seed = mix(id ^ w.tick);
-            float impulse = climbImpulse(seed,cfg.climbStrengthPercent,actor->getStatusFlag(ActorFlags::Baby));
-            if (impulse <= velocity.y) continue;
-            velocity.x += impulse * (int(seed%3)-1)/20.f;
-            velocity.z += impulse * (int((seed/3)%3)-1)/20.f;
-            velocity.y = impulse;
+            if (!supported) { reject("no lower horde contact"); continue; }
+            ++w.supports;
+            auto velocity=actor->getPosDelta();
+            auto impulse=assistedClimb(id^w.tick,cfg.climbStrengthPercent,actor->getStatusFlag(ActorFlags::Baby),dy);
+            if (feet.y-baseY>1.76f) impulse=std::min(impulse,std::max(.015f,(1.9f-(feet.y-baseY))*.5f));
+            if (velocity.y>=impulse) continue;
+            auto dx=goal.x-feet.x,dz=goal.z-feet.z;
+            float factor=.035f/std::max(1.f,std::sqrt(dx*dx+dz*dz));
+            if (std::abs(velocity.x)<.05f) velocity.x+=factor*dx;
+            if (std::abs(velocity.z)<.05f) velocity.z+=factor*dz;
+            velocity.y=impulse;
             actor->lerpMotion(velocity);
             actor->setFallDistance(0);
-            auto slow = uint(MobEffectIds::SlowFalling);
-            if (!actor->getEffect(slow))
+            if (!b.lifted || w.tick-b.lifted>=5)
             {
-                EffectDuration duration{};
-                duration.mValue = 5;
-                MobEffectInstance effect(slow,duration);
-                effect.mEffectVisible = false;
-                effect.mDisplayOnScreenTextureAnimation = false;
-                actor->addEffect(effect);
+                auto slow=uint(MobEffectIds::SlowFalling);
+                if (!actor->getEffect(slow))
+                {
+                    EffectDuration duration{};
+                    duration.mValue=5;
+                    MobEffectInstance effect(slow,duration);
+                    effect.mEffectVisible=false;
+                    effect.mDisplayOnScreenTextureAnimation=false;
+                    actor->addEffect(effect);
+                }
+                b.lifted=w.tick;
             }
             ++w.climbs;
         }
@@ -996,7 +1085,7 @@ class Host
             b.since = w.tick;
             return;
         }
-        mob.swing(ActorSwingSource::Mine, HandSlot::Mainhand);
+        if ((w.tick-b.since)%5==0) mob.swing(ActorSwingSource::Mine, HandSlot::Mainhand);
         if (!breachReady(b.since,w.tick,duration,p.distance2(center(pos)),b.breakingTarget==target)) return;
         stopBreaking(level,b);
         if (level.destroyBlock(region, pos, true, BlockChangeContext{}, BlockDestroySound::Play))
@@ -1018,12 +1107,22 @@ class Host
         return step && nav.mNavigation.get()->moveTo(nav,mob,Vec3{step->x,step->y,step->z},1.f);
     }
 
+    unsigned sight(Player &p,bool ordinary) const
+    {
+        auto v=p.getPosDelta();
+        return sightLimit(ordinary,p.isSneaking(),p.isSprinting() || v.x*v.x+v.z*v.z>.0025f,cfg);
+    }
+    static void stopPath(Actor &a)
+    {
+        auto nav=a.getEntityContext().tryGetComponent<NavigationComponent>();
+        if (nav && nav->mNavigation.get()) nav->mNavigation.get()->stop(*nav,static_cast<Mob &>(a));
+    }
     void think(Level &level, std::vector<Player *> const &players)
     {
         auto &w = *world;
         auto budget = std::min<size_t>(w.throttled ? std::max(1u,cfg.aiBudget / 2) : cfg.aiBudget, w.queue.size());
         unsigned paths = 0;
-        while (budget--)
+        while (budget-- && !w.queue.empty())
         {
             auto key = w.queue.front();
             w.queue.pop_front();
@@ -1047,6 +1146,7 @@ class Host
             w.absent.erase(key);
             if (!a->isAlive() || !zombie(*a))
             {
+                stopBreaking(level,it->second);
                 w.forget(key);
                 continue;
             }
@@ -1064,10 +1164,9 @@ class Host
             }
             auto &b = it->second;
             daylight(*a, cfg.daylightBurning);
-            const bool blind = !managed && cfg.blindOrdinary;
-            if (w.tick < b.retry && !b.obstacle && (!b.memory.scent() || w.field.live(b.memory,w.tick))) continue;
+            if (w.tick < b.retry && !b.pursuing && a->mTargetId->rawID==-1 && !b.obstacle && (!b.memory.scent() || w.field.live(b.memory,w.tick))) continue;
             auto p = point(a->getFeetPos());
-            Player *visible = nullptr;
+            Player *visible = nullptr, *owner=nullptr;
             float best = std::numeric_limits<float>::max();
             bool nearby = false, targetPresent = false, nativePlayer = false;
             for (auto *player : players)
@@ -1078,54 +1177,64 @@ class Host
                 if (d > cfg.simulationRadius * cfg.simulationRadius) continue;
                 nearby = true;
                 targetPresent |= id == b.lastTarget;
-                auto motion = player->getPosDelta();
-                bool moving = player->isSprinting() || motion.x*motion.x+motion.z*motion.z > .0025f;
-                auto sight = blind ? ordinarySight(player->isSneaking(),cfg,moving) : cfg.sightRadius;
-                if (d > sight*sight || d >= best) continue;
-                if (a->canSee(player->getHeadPos(),ShapeType::Collision))
+                if (managed && id==member->second.owner) owner=player;
+                if (d >= best) continue;
+                if (exposed(d,sight(*player,!managed),true,[&]{return a->canSee(player->getHeadPos(),ShapeType::Collision);}))
                 {
                     best = d;
                     visible = player;
                 }
             }
             if (!targetPresent) { b.lastTarget=-1; b.seenTargetUntil=0; }
+            // Java horde members can pursue an assigned player without a sight
+            // check. Never relay that player's hidden position to ordinary mobs.
+            bool rally=!visible && owner && managed && p.distance2(point(owner->getFeetPos()))<=cfg.sightRadius*cfg.sightRadius;
+            if (rally) { visible=owner; best=p.distance2(point(owner->getFeetPos())); }
             if (!nearby)
             {
                 stopBreaking(level,b);
-                if (b.pursuing || nativePlayer) a->setTarget(nullptr);
+                if (b.pursuing || nativePlayer) { a->setTarget(nullptr); stopPath(*a); }
+                if (b.lastInvestigation) stopPath(*a);
+                b.lastInvestigation.reset();
                 b.pursuing = false;
                 b.retry = w.tick + 10;
                 continue;
             }
             if (visible)
             {
+                if (managed && w.tick>=b.checkMotion)
+                {
+                    b.failedPaths=b.previous && p.distance2(*b.previous)<.04f ? std::min(20u,b.failedPaths+1) : 0;
+                    b.previous=p;
+                    b.checkMotion=w.tick+10;
+                }
                 if (!b.pursuing || a->mTargetId->rawID != uid(*visible))
                     a->setTarget(visible);
                 b.pursuing = true;
                 b.lastTarget = uid(*visible);
                 b.seenTargetUntil = w.tick+cfg.memoryTicks;
                 b.lastInvestigation.reset();
-                b.failedPaths = 0;
                 auto goal = point(visible->getFeetPos());
-                b.memory = {goal, w.tick + cfg.memoryTicks, w.tick, 10};
+                if (!rally) b.seen=goal;
+                b.memory={goal,w.tick+cfg.memoryTicks,w.tick,10,rally?Cause::Rally:Cause::Sight,b.lastTarget};
                 if (best > 4 && !b.obstacle && w.tick>=b.pathAfter)
                 {
                     // Bedrock may have a target but no active attack path outside its normal follow range.
                     auto nav = a->getEntityContext().tryGetComponent<NavigationComponent>();
                     if (nav && nav->mNavigation.get() &&
-                        (!nav->mPath.get() || nav->mPath.get()->mIndex >= nav->mPath.get()->mNodes->size()))
+                        (b.failedPaths>=2 || !nav->mPath.get() || nav->mPath.get()->mIndex >= nav->mPath.get()->mNodes->size()))
                     {
                         ++paths;
                         auto &mob=static_cast<Mob &>(*a);
                         bool moved = managed && goal.y>p.y+1.25f ?
-                            approach(mob,*nav,p,goal,false) : nav->mNavigation.get()->moveTo(*nav,mob,*visible,1.f);
+                            approach(mob,*nav,p,goal,b.failedPaths>=2) : nav->mNavigation.get()->moveTo(*nav,mob,*visible,1.f);
                         if (moved)
                             ++w.acceptedPaths;
                         else ++w.rejectedPaths;
                     }
                     b.pathAfter = w.tick + cfg.pathDelay;
                 }
-                if (cfg.groupAlerts && w.tick >= b.alertAfter)
+                if (!rally && cfg.groupAlerts && w.tick >= b.alertAfter)
                 {
                     b.alertAfter = w.tick + 20;
                     w.field.emit({goal, Cause::Group, uid(*visible), cfg.groupRadius * awarenessScale(w.day(), cfg), 4, w.tick,
@@ -1137,6 +1246,8 @@ class Host
                 if (b.pursuing || nativePlayer)
                 {
                     a->setTarget(nullptr);
+                    stopPath(*a);
+                    if (!managed) b.suppressed=true;
                     b.pursuing = false;
                 }
                 if (b.memory.scent() && !w.field.live(b.memory,w.tick)) b.memory.expires=0;
@@ -1145,15 +1256,15 @@ class Host
                 if (cue && occluded(*a,p,*cue)) cue = w.field.best(p,w.tick,since,2.f,true,b.memory.priority);
                 if (cue && !b.obstacle && b.memory.remember(*cue,w.tick,cfg.memoryTicks))
                 {
+                    if (b.memory.scent()) b.smelled=*cue;
+                    else if (cue->type!=Cause::Group && cue->type!=Cause::Light) b.heard=*cue;
                     if (cue->source != b.lastTarget) b.seenTargetUntil = 0;
                     b.failedPaths = 0;
                 }
                 if (w.tick >= b.memory.expires || p.distance2(b.memory.goal) < 2)
                 {
                     if (b.lastInvestigation && p.distance2(b.memory.goal) < 2) ++w.arrivals;
-                    if (b.lastInvestigation && w.tick >= b.memory.expires)
-                        if (auto nav = a->getEntityContext().tryGetComponent<NavigationComponent>(); nav && nav->mNavigation.get())
-                            nav->mNavigation.get()->stop(*nav,static_cast<Mob &>(*a));
+                    if (b.lastInvestigation) stopPath(*a);
                     b.lastInvestigation.reset();
                     b.memory.expires = 0;
                     b.retry = w.tick + 5;
@@ -1219,6 +1330,17 @@ class Host
         return 0;
     }
     bool assignSkin(Actor &actor,int requested=0)
+    {
+        if (!assetError.empty()) return false;
+        try { return applySkin(actor,requested); }
+        catch (std::exception const &ex)
+        {
+            assetError=ex.what();
+            mod.getLogger().warn("Visual selection failed: {}",assetError);
+            return false;
+        }
+    }
+    bool applySkin(Actor &actor,int requested)
     {
         int f=familyOf(actor.getTypeName());
         if (!assetError.empty() || !visualEnabled(startup,f) || !startup.publishSkinId ||
@@ -1302,7 +1424,7 @@ class Host
         cmd.overload().text("version").execute([](CommandOrigin const &,CommandOutput &out) {
             out.success("UndeadApocalypse 0.1.0-dev." UA_STR(UA_BUILD_NUMBER) " | Tissou 2.7");
         });
-        for (std::string name:{"status","count","validate","errors"})
+        for (std::string name:{"status","count","validate","errors","priority","resolve"})
             cmd.overload().text("assets").text(name).execute([this,name](CommandOrigin const &,CommandOutput &out) {
                 std::lock_guard lock(gate);
                 if (name=="count")
@@ -1340,6 +1462,7 @@ class Host
                     return out.success((assetError.empty()?std::string("No startup asset exception"):assetError)+
                         " | SkinId fallback attempts "+std::to_string(skinFailures)+" | check content log for renderer errors");
                 int seen=mergedPacks();
+                if (name=="priority" || name=="resolve") out.success(loadEvidence());
                 out.success("Base stack mask "+std::to_string(observedPacks())+" | merged "+std::to_string(seen)+
                     " | requested "+(visualEnabled(cfg,0)?"Tissou":"vanilla")+" | rejoin to refresh");
                 auto present=[seen](int bit) {return seen<0?"unknown":(seen&bit)?"seen":"absent";};
@@ -1375,7 +1498,8 @@ class Host
                         if (tests.contains(flag)) ids.push_back(tests.at(flag).front());
                 sample(origin,out,f,ids);
             });
-        cmd.overload().text("visual").text("inspect").execute([this](CommandOrigin const &origin,CommandOutput &out) {
+        for (std::string inspect:{"visual","awareness"})
+        cmd.overload().text(inspect).text("inspect").execute([this,inspect](CommandOrigin const &origin,CommandOutput &out) {
             std::lock_guard lock(gate);
             auto *player=origin.getEntity();
             if (!active() || !player || !overworld(*player)) return out.error("Overworld player required");
@@ -1397,7 +1521,50 @@ class Host
                 range=t;
             }
             if (!best) return out.error("Aim at an unobstructed undead mob within 24 blocks");
-            out.success(describeSkin(*best));
+            if (inspect=="visual")
+            {
+                out.success("Actor "+std::to_string(uid(*best))+" | "+describeSkin(*best));
+                out.success(loadEvidence());
+                int f=familyOf(best->getTypeName());
+                if (!visualEnabled(cfg,f) || cfg.animation==AnimationMode::TextureOnly) return;
+                try
+                {
+                    auto d=readFile(clientPath(mod.getModDir(),f)).at("minecraft:client_entity").at("description");
+                    auto id=wireSkin(*best)-marker(f);
+                    out.success("Prepared rig "+d.at("geometry").at("default").get<std::string>()+
+                        " | passes "+std::to_string(d.at("render_controllers").size())+(cfg.tissouAudio?" | voices requested":" | external voices"));
+                    if (f<3 && skins.valid(f,id))
+                    {
+                        auto slot=std::to_string(id);
+                        out.success("Requested "+d["textures"]["base"+slot].get<std::string>()+
+                            " | "+(cfg.emissive?d["textures"]["lit"+slot].get<std::string>():"mask off")+
+                            " | controller.render.ua."+families[f]+".base_"+std::to_string((id-1)/64*64));
+                    }
+                    else out.success("Client-selected variant unknown");
+                }
+                catch (std::exception const &ex) { out.error(std::string(ex.what())); }
+                return;
+            }
+            if (!player->isPlayer() || !zombie(*best)) return out.error("Aim at a zombie");
+            auto &w=*world;
+            auto key=uid(*best);
+            if (!w.brains.contains(key)) return out.error("Zombie not yet tracked");
+            auto &b=w.brains.at(key);
+            bool managed=w.state.members.contains(key);
+            auto &p=static_cast<Player &>(*player);
+            auto ttl=b.memory.expires>w.tick?b.memory.expires-w.tick:0;
+            auto signal=[](std::optional<Signal> const &s){
+                return s?std::string(causeName(s->type))+" "+std::to_string(s->source)+" at "+coords(s->pos):"none";
+            };
+            out.success("minecraft:zombie "+std::to_string(key)+(managed?" "+w.state.members.at(key).variant:" ordinary")+
+                " | target "+std::to_string(best->mTargetId->rawID)+" | "+(ttl?std::string(causeName(b.memory.cause)):"idle")+
+                " | distance "+std::to_string(std::sqrt(point(best->getFeetPos()).distance2(point(p.getFeetPos())))));
+            out.success("Sight configured/effective "+std::to_string(managed?cfg.sightRadius:cfg.standingSight)+"/"+std::to_string(sight(p,!managed))+
+                (best->canSee(p.getHeadPos(),ShapeType::Collision)?" | clear":" | occluded")+(b.suppressed?" | native suppressed":" | no suppression recorded"));
+            out.success("Last sound "+signal(b.heard)+" | last scent "+signal(b.smelled)+" | last seen "+(b.seen?coords(*b.seen):"none"));
+            out.success(std::string(b.pursuing?"Pursuing":b.lastInvestigation?"Investigating":"Idle")+" | goal "+(ttl?coords(b.memory.goal):"none")+
+                " | memory ticks "+std::to_string(ttl));
+
         });
         cmd.overload().text("sound").text("test").execute([this](CommandOrigin const &origin,CommandOutput &out) {
             std::lock_guard lock(gate);
@@ -1408,11 +1575,162 @@ class Host
         });
     }
 
+    static bool participant(Player &p)
+    {
+        return overworld(p) && p.isAlive() && !p.isSpectator() && !p.isCreative();
+    }
+    static std::vector<Player *> participants(Level &level,Actor *caller)
+    {
+        std::vector<Player *> players;
+        level.forEachPlayer([&](Player &p) {
+            if (participant(p)) players.push_back(&p);
+            return true;
+        });
+        auto it=std::find(players.begin(),players.end(),caller);
+        if (it!=players.end()) std::iter_swap(it,players.begin());
+        return players;
+    }
+    static std::string coords(Point p)
+    {
+        return std::to_string(int(std::floor(p.x)))+","+std::to_string(int(std::floor(p.y)))+","+std::to_string(int(std::floor(p.z)));
+    }
+    void population(Level &level,std::vector<Player *> const &players)
+    {
+        auto &w=*world;
+        w.living=0;
+        for (auto const &[id,brain]:w.brains)
+        {
+            if (w.state.members.contains(id)) continue;
+            auto *a=level.fetchEntity(ActorUniqueID{id},false);
+            if (!a || !a->isAlive() || !overworld(*a) || !zombie(*a)) continue;
+            auto p=point(a->getFeetPos());
+            for (auto *viewer:players)
+            {
+                auto q=point(viewer->getFeetPos());
+                if (std::abs(p.y-q.y)>24 || p.distance2(q)>cfg.simulationRadius*cfg.simulationRadius) continue;
+                auto &region=a->getDimensionBlockSource();
+                auto at=a->getFeetBlockPos();
+                if (!region.hasChunksAt(at,0,false)) continue;
+                if (region.getHeightmapPos(at).y>at.y+14 && !region.canSeeSky(at)) continue;
+                ++w.living;
+                break;
+            }
+        }
+        w.blocked=spawnBlocker(cfg.naturalDaytime,int(level.getDifficulty())!=0,
+            rule(level,GameRules::GameRulesIndex::DoMobSpawning),!players.empty(),w.living,cfg.daytimePopulationCap);
+        if (w.blocked.empty() && daytimeRate(w.day(),cfg)<=0) w.blocked="configured rate is zero";
+    }
+    bool encounter(Level &level,std::vector<Player *> const &players,bool immediate)
+    {
+        auto &w=*world;
+        population(level,players);
+        auto rate=daytimeRate(w.day(),cfg);
+        if (!immediate && !w.population.due(w.tick,rate,w.blocked.empty())) return false;
+        if (!w.blocked.empty()) return false;
+        unsigned budget=immediate?std::max(12u,cfg.spawnAttempts):std::min(4u,cfg.spawnAttempts);
+        for (unsigned n=0;n<budget;++n)
+        {
+            auto *target=players[immediate?0:w.turn++%players.size()];
+            if (!spawn(*target,players,true)) continue;
+            ++w.living;
+            w.population.delivered();
+            return true;
+        }
+        return false;
+    }
+
+    // Count loaded members only. Keep unavailable ids for reattachment but
+    // never let a save exceed its 500-member schema bound.
+    unsigned countMembers(Level &level,std::unordered_map<Id,unsigned> &owners)
+    {
+        unsigned loaded=0;
+        for (auto const &[id,m]:world->state.members)
+        {
+            auto *a=level.fetchEntity(ActorUniqueID{id},false);
+            if (!a || !a->isAlive() || !overworld(*a) || !zombie(*a)) continue;
+            ++loaded;
+            ++owners[m.owner];
+        }
+        return loaded;
+    }
+    bool deliver(Level &level,std::vector<Player *> const &players,bool immediate)
+    {
+        auto &w=*world;
+        auto &d=w.state.director;
+        if (!d.active || !d.remaining || (!immediate && w.tick<w.nextDelivery)) return false;
+        if (players.empty()) { w.lastHorde="no eligible players"; return false; }
+        std::unordered_map<Id,unsigned> counts;
+        auto limit=d.budget(countMembers(level,counts),cfg);
+        if (!limit || w.state.members.size()>=500)
+        {
+            w.lastHorde="horde population cap";
+            w.nextDelivery=w.tick+10;
+            return false;
+        }
+        auto before=d.successes;
+        unsigned tries=immediate?std::max(16u,cfg.spawnAttempts):cfg.spawnAttempts;
+        for (unsigned n=0;n<tries && limit && w.state.members.size()<500;++n)
+        {
+            Player *p=nullptr;
+            for (size_t i=0;i<players.size();++i)
+            {
+                auto *candidate=players[w.turn++%players.size()];
+                if (counts[uid(*candidate)]<cfg.playerCap) { p=candidate; break; }
+            }
+            if (!p) { w.lastHorde="per-player horde cap"; break; }
+            ++d.attempts;
+            if (!spawn(*p,players)) { w.lastHorde=w.horde.rejection; continue; }
+            --limit;
+            ++counts[uid(*p)];
+            if (d.spawned(cfg))
+            {
+                ++w.events;
+                for (auto *recipient:players)
+                {
+                    if (cfg.warnings) recipient->sendMessage(d.random ? "§cA horde spawned!" : "§cA horde has spawned!");
+                    scream(*recipient);
+                }
+            }
+            if (immediate) break;
+        }
+        bool success=d.successes!=before;
+        if (success) w.lastHorde="spawned "+std::to_string(w.horde.actor)+" at "+coords(w.horde.last);
+        w.nextDelivery=w.tick+(success?1:5);
+        w.dirty=true;
+        return success;
+    }
+
     void commands()
     {
         auto &cmd = ll::command::CommandRegistrar::getServerInstance().getOrCreateCommand(
             "undead", "Undead Apocalypse host controls", CommandPermissionLevel::GameDirectors);
         visualCommands(cmd);
+        cmd.overload().text("diagnose").execute([this](CommandOrigin const &,CommandOutput &out){
+            std::lock_guard lock(gate);
+            out.success("UndeadApocalypse dev." UA_STR(UA_BUILD_NUMBER) " | native loaded | commands "+
+                std::string(registered?"registered":"pending")+" | listeners "+std::to_string(listeners.size())+
+                " | missing "+std::to_string(missingEvents)+(taczEvents?" | TACZ attached":" | TACZ unavailable"));
+            out.success("Config "+(configError.empty()?std::string(cfg.enabled?"enabled":"disabled"):configError)+
+                " | gameplay "+(gameError.empty()?"no recorded exceptions":gameError)+" | resource "+
+                (assetError.empty()?"prepared":assetError));
+            out.success("Stack base/merged "+std::to_string(observedPacks())+"/"+std::to_string(mergedPacks())+
+                " | motion "+std::to_string(motionIntegration())+(visualEnabled(cfg,0)?" | Tissou requested":" | vanilla requested"));
+            out.success(loadEvidence());
+            if (!world || failed) return out.error(failed?"Simulation suspended":"Waiting for server session");
+            auto &w=*world;
+            auto &d=w.state.director;
+            out.success("Session tick "+std::to_string(w.tick)+" | eligible "+std::to_string(w.eligible)+
+                " | tracked "+std::to_string(w.brains.size())+" | ordinary attempts/created "+
+                std::to_string(w.ambient.attempts)+"/"+std::to_string(w.ambient.accepted)+" | "+(w.blocked.empty()?w.ambient.rejection:w.blocked));
+            out.success("Spawn callbacks "+std::to_string(w.callbacks)+" | present after four ticks "+std::to_string(w.retained)+
+                " | absent "+std::to_string(w.earlyLoss)+(w.earlyLoss?" | check Vanilla Zombie in Overworld Mob Disabler":""));
+            out.success(std::string(d.active?"Active":"Idle")+" | wave "+std::to_string(d.wave)+" pending "+std::to_string(d.remaining)+
+                " | command "+w.commandResult+" | delivery "+w.lastHorde+" | rejected "+w.horde.rejection);
+            out.success(std::string(!cfg.hordeSound?"Scream off":privateAssets?"Scream installed":"Private scream absent")+
+                " | horde starts "+std::to_string(w.events)+" | sound packets "+std::to_string(w.packets)+
+                (cfg.hordeClimbing?" | climb enabled":" | climb disabled")+(cfg.demolition?" | demolition on":" | demolition off")+
+                (cfg.blindOrdinary?" | limited sight":" | ordinary sight unrestricted")+" | vetoes "+std::to_string(w.vetoes));
+        });
         cmd.overload<DayArgs>().text("day").required("day").execute(
             [this](CommandOrigin const &, CommandOutput &out, DayArgs const &args) {
                 std::lock_guard lock(gate);
@@ -1440,7 +1758,8 @@ class Host
                 std::erase(world->testActors,id);
                 if (auto *a = origin.getLevel()->fetchEntity(ActorUniqueID{id},false)) a->remove();
             }
-            out.success("Loaded horde zombies removed " + std::to_string(removed.size()));
+            world->commandResult="Loaded horde zombies removed " + std::to_string(removed.size());
+            out.success(world->commandResult);
         });
         cmd.overload().text("blood").text("cleanup").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
@@ -1449,13 +1768,16 @@ class Host
             world->field.clear(Cause::Scent);
             world->stains.clear();
             for (auto &[id,b] : world->brains)
-                if (b.memory.scent()) { b.memory={}; b.retry=0; }
+                if (b.memory.scent()) { b.memory.expires=0; b.retry=0; b.smelled.reset(); }
             out.success("Injury marks and their scent cleared");
         });
         cmd.overload().text("demolition").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active()) return out.error("Inactive");
             auto &w = *world;
+            out.success(std::string(cfg.demolition?"Enabled":"Disabled")+" | unlock Day "+std::to_string(cfg.demolitionDay)+
+                (w.tnt?" | TNT allowed":" | tntExplodes off")+(terrainDamage(cfg,w.grief,w.tnt)?" | terrain allowed":" | terrain disabled")+
+                " | last "+w.lastTnt);
             std::string report = "Throws " + std::to_string(w.throws) + " | fire detonations " +
                 std::to_string(w.detonations) + " | breaches " + std::to_string(w.state.breaches);
             unsigned shown = 0;
@@ -1519,23 +1841,48 @@ class Host
             });
         for (std::string name : {"demolition","tnt","breaking","navigation","stacking","climbing","textures","appearance","emissive",
                                  "daylight","blindness","contact","investigation","targetloss","speed"})
-            cmd.overload().text("test").text(name).execute([this,scenario=name](CommandOrigin const &, CommandOutput &out) {
+            cmd.overload().text("test").text(name).execute([this,scenario=name](CommandOrigin const &origin, CommandOutput &out) {
                 std::lock_guard lock(gate);
                 auto name = scenario == "tnt" ? std::string("demolition") : scenario;
-                unsigned count = name == "demolition" || name == "breaking" ? 1 : 10;
-                if (!active() || world->testPending || world->brains.size() + count > cfg.activeCap ||
-                    world->testActors.size() + count > 200 || world->state.members.size() + count > cfg.playerCap)
-                    return out.error("Inactive, test pending or insufficient capacity");
-                if (name == "demolition" && (!cfg.demolition || world->day() < cfg.demolitionDay))
-                    return out.error("Demolition locked for this progression day");
-                if (name == "breaking" && world->state.breaches >= cfg.breachLimit)
-                    return out.error("Breach cap reached. Start a new horde to reset the budget.");
-                if (name == "breaking" && (!cfg.hordeBlockBreaking || world->day() < cfg.blockBreakingDay))
-                    return out.error("Enable horde block breaking at the configured unlock day");
-                world->scenario = name;
-                world->testPending = count;
-                world->testDeadline = world->tick + 2400;
-                out.success("Queued " + name + " scenario. Use /undead performance cleanup afterwards.");
+                auto *level=origin.getLevel();
+                if (!active() || !level) return out.error("Active world required");
+                if (!int(level->getDifficulty())) return out.error("Peaceful difficulty");
+                auto players=participants(*level,origin.getEntity());
+                if (players.empty() || players.front()!=origin.getEntity()) return out.error("Run in Survival or Adventure in the Overworld");
+                auto &w=*world;
+                if (w.testPending) return out.error("Performance test pending. Use /undead performance cleanup");
+                bool tnt=rule(*level,GameRules::GameRulesIndex::DoTntExplode);
+                bool grief=rule(*level,GameRules::GameRulesIndex::MobGriefing);
+                if (name=="demolition" && !cfg.demolition) return out.error("Demolition disabled in ModMenuBE");
+                if (name=="breaking" && !grief) return out.error("mobGriefing disabled");
+                if (name=="breaking" && w.state.breaches>=cfg.breachLimit) return out.error("Breach cap reached");
+                if (name=="breaking" && !scenarioAllowed(name,w.day(),true,cfg)) return out.error("Check horde block breaking and unlock day");
+                if (!scenarioAllowed(name,w.day(),true,cfg)) return out.error("Horde climbing disabled");
+                unsigned count=name=="demolition" || name=="breaking"?1:10;
+                std::unordered_map<Id,unsigned> owners;
+                auto live=countMembers(*level,owners);
+                if (managedScenario(name) && (live+count>cfg.activeCap || owners[uid(*players.front())]+count>cfg.playerCap ||
+                    w.state.members.size()+count>500)) return out.error("Horde cap. Clear previous tests first");
+                if (w.testActors.size()+count>200 || w.brains.size()+count>2048) return out.error("Test capacity. Use /undead performance cleanup");
+                w.scenario=name;
+                unsigned made=0;
+                for (unsigned i=0;i<(count==1?20:40) && made<count;++i)
+                    if (spawn(*players.front(),players,true,true)) ++made;
+                w.lastTest=name+" created "+std::to_string(made)+"/"+std::to_string(count);
+                if (made<count) return out.error(w.lastTest+" | "+w.demo.rejection+" | /undead performance cleanup");
+                auto id=w.demo.actor;
+                if (name=="demolition")
+                {
+                    auto *a=level->fetchEntity(ActorUniqueID{id},false);
+                    auto &member=w.state.members.at(id);
+                    w.lastTnt="equipped";
+                    w.lastTest+=" | minecraft:zombie "+std::to_string(id)+" at "+coords(w.demo.last)+" | role "+member.variant+
+                        " | held minecraft:tnt | ammo "+(member.ammo<0?"unlimited":std::to_string(member.ammo))+
+                        " | target "+(a?std::to_string(a->mTargetId->rawID):"pending registration")+
+                        (tnt?" | TNT enabled":" | tntExplodes OFF, throws blocked")+
+                        (terrainDamage(cfg,grief,tnt)?" | terrain allowed":" | terrain disabled");
+                }
+                out.success(w.lastTest+" | /undead performance cleanup");
             });
         for (std::string name : {"footsteps","sprinting","jumping","mining","gunfire","suppressed","wool","woolplacement",
                                  "woolbreaking","woolocclusion","crouch","crouchjump","light","group"})
@@ -1577,6 +1924,15 @@ class Host
             }
             out.success("Unresolved benchmark IDs " + std::to_string(world->testActors.size()));
         });
+        cmd.overload().text("stacking").text("status").execute([this](CommandOrigin const &,CommandOutput &out){
+            std::lock_guard lock(gate);
+            if (!active()) return out.error("No active session");
+            auto &w=*world;
+            out.success(std::string(cfg.hordeClimbing?"Horde climbing on":"Climbing off")+" | Day "+std::to_string(cfg.climbStartDay)+
+                " | strength "+std::to_string(cfg.climbStrengthPercent)+"% | eligible "+std::to_string(w.stackEligible)+
+                " | trying "+std::to_string(w.stackTrying)+" | supported "+std::to_string(w.supports)+" | max rise "+std::to_string(w.height));
+            out.success("Lifts "+std::to_string(w.climbs)+" | rejected "+std::to_string(w.stackRejected)+" | last "+w.stackReason);
+        });
         cmd.overload().text("performance").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active()) return out.error("Inactive");
@@ -1600,23 +1956,41 @@ class Host
                 " | attempts " + std::to_string(d.attempts) + " | spawned " + std::to_string(d.successes) +
                 " | unavailable " + std::to_string(world->absent.size()) +
                 " | arrivals " + std::to_string(world->arrivals) + " | paths accepted/rejected " + std::to_string(world->acceptedPaths) + "/" + std::to_string(world->rejectedPaths) +
-                " | next Day " + std::to_string(d.nextNight(cfg)));
+                " | next Day " + std::to_string(d.nextNight(cfg))+" | delivery "+world->lastHorde);
         });
         cmd.overload().text("stop").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
             if (!active() || !world->state.director.active)
                 return out.error("No active horde");
             world->state.director.stop();
+            world->commandResult="stopped";
             world->dirty = true;
             out.success("Further waves stopped. Spawned zombies remain.");
         });
-        cmd.overload().text("spawning").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
+        cmd.overload().text("test").text("spawning").execute([this](CommandOrigin const &origin,CommandOutput &out){
             std::lock_guard lock(gate);
-            if (!active()) return out.error("Inactive");
-            auto &w = *world;
-            out.success(std::string(cfg.naturalDaytime ? "Enabled" : "Disabled") + " | day " + std::to_string(w.day()) +
-                " | credit " + std::to_string(w.daytimeCredit) + " | tracked " + std::to_string(w.brains.size()) +
-                "/" + std::to_string(cfg.daytimePopulationCap));
+            auto *level=origin.getLevel();
+            if (!active() || !level) return out.error("Need an active world");
+            auto players=participants(*level,origin.getEntity());
+            auto &w=*world;
+            if (!encounter(*level,players,true)) return out.error(w.blocked.empty()?w.ambient.rejection:w.blocked);
+            out.success("Ordinary zombie "+std::to_string(w.ambient.actor)+" at "+coords(w.ambient.last));
+        });
+        cmd.overload().text("spawning").text("status").execute([this](CommandOrigin const &origin, CommandOutput &out) {
+            std::lock_guard lock(gate);
+            if (!active() || !origin.getLevel()) return out.error("Inactive");
+            auto &w=*world;
+            auto players=participants(*origin.getLevel(),origin.getEntity());
+            population(*origin.getLevel(),players);
+            auto rate=daytimeRate(w.day(),cfg);
+            auto &a=w.ambient;
+            out.success(std::string(cfg.naturalDaytime?"Enabled":"Disabled")+" | day "+std::to_string(w.day())+
+                " | eligible "+std::to_string(players.size())+" | local living "+std::to_string(w.living)+"/"+std::to_string(cfg.daytimePopulationCap)+
+                " | credit "+std::to_string(w.population.credit)+" | interval s "+(rate>0?std::to_string(60/rate):"off")+
+                " | next "+(w.blocked.empty()?std::to_string(w.population.wait(w.tick,rate))+" ticks":w.blocked));
+            if (w.earlyLoss) out.success("New actors missing after 4 ticks (all roles) "+std::to_string(w.earlyLoss)+" | check external mob filters");
+            out.success("Created "+std::to_string(a.accepted)+" | rejected "+std::to_string(a.attempts-a.accepted)+
+                " | last rejection "+a.rejection+" | last "+(a.accepted?coords(a.last)+" tick "+std::to_string(a.lastTick):"none"));
         });
         for (std::string name : {"awareness","spawning"})
             cmd.overload().text("progression").text(name).execute([this,name](CommandOrigin const &, CommandOutput &out) {
@@ -1672,6 +2046,7 @@ class Host
             out.success("Daytime spawns/min " + std::to_string(daytimeRate(world->day(), cfg)));
         });
         cmd.overload().text("help").execute([](CommandOrigin const &, CommandOutput &out) {
+            out.success("/undead diagnose | awareness inspect | stacking status | test spawning | assets priority/resolve");
             out.success("/undead version | assets status/count/validate/errors | visual inspect | visual spawn <family> <variant> | visual test <case> | sound test");
             out.success("/undead spawning status | progression awareness/spawning | test announcement night/random/warning | test persistence/multiplayer/sleep");
             out.success("/randomhorde | /undeadnight | /undead test horde daytime/nighttime");
@@ -1685,7 +2060,7 @@ class Host
             {
                 configTime = {};
                 config();
-                out.success("Gameplay settings reloaded. Restart to change resource packs.");
+                out.success("Gameplay settings reloaded. Rejoin for presentation changes. Restart if cached.");
             }
             catch (std::exception const &ex) { out.error(std::string("Settings unchanged. ")+ex.what()); }
         });
@@ -1712,25 +2087,39 @@ class Host
         {
         auto launch = [this, single = name == "horde"](CommandOrigin const &origin, CommandOutput &out) {
             std::lock_guard lock(gate);
-            if (!active() || !cfg.hordes)
-                return out.error("Hordes inactive");
-            auto &d = world->state.director;
-            if (d.active) return out.error("Horde already active");
-            if (!origin.getLevel() || int(origin.getLevel()->getDifficulty())==0)
-                return out.error("Hordes require a non-Peaceful world");
-            if (!d.launchManual(single,cfg)) return out.error("Scheduled night due. Use /undead night.");
-            world->state.breaches = 0;
-            world->dirty = true;
-            try
+            auto reject=[&](std::string msg){
+                if (world) world->commandResult=msg;
+                out.error(msg);
+            };
+            if (!active() || !cfg.hordes) return reject("Inactive session or hordes disabled. Use /undead diagnose");
+            auto *level=origin.getLevel();
+            if (!level || int(level->getDifficulty())==0) return reject("Need a non-Peaceful world");
+            auto players=participants(*level,origin.getEntity());
+            if (players.empty()) return reject("Need an Overworld Survival or Adventure player");
+            auto &w=*world;
+            auto &d=w.state.director;
+            if (d.active && d.successes) return reject("Horde active. Use /undead status or stop");
+            if (d.active && !d.manual) return reject("Automatic wave pending. Use /undead status or stop");
+            // A saved dev.17 queue with no successful actors can be retried.
+            if (d.active) d.stop();
+            auto previous=d;
+            if (!d.launchManual(single,cfg)) return reject("Scheduled night due. Use /undead night");
+            w.turn=0;
+            if (!deliver(*level,players,true))
             {
-                world->save();
-                out.success("Spawn queue started. A Survival or Adventure player must be in the Overworld. Use /undead status.");
+                d=previous;
+                w.dirty=true;
+                return reject("No horde created. "+w.lastHorde);
             }
-            catch (std::exception const &)
+            w.state.breaches=0;
+            w.commandResult=(single?"Random horde | ":"Undead night | ")+w.lastHorde+" | pending "+std::to_string(d.remaining);
+            try { w.save(); }
+            catch (std::exception const &ex)
             {
-                failed = true;
-                out.error("Unable to save. Simulation suspended.");
+                gameError=ex.what();
+                return out.error("Horde started but checkpoint failed. "+gameError);
             }
+            out.success(w.commandResult);
         };
         cmd.overload().text(name).execute(launch);
         if (name != "start")
@@ -1770,7 +2159,8 @@ class Host
             }
             catch (std::exception const &ex)
             {
-                mod.getLogger().warn("Keeping prior settings: {}", ex.what());
+                if (configError!=ex.what()) mod.getLogger().warn("Keeping prior settings: {}", ex.what());
+                configError=ex.what();
             }
         }
         if (!cfg.enabled)
@@ -1780,6 +2170,19 @@ class Host
                     if (auto *a = level.fetchEntity(ActorUniqueID{id}, false); a && zombie(*a) && overworld(*a))
                         daylight(*a, true);
             return;
+        }
+        // A scripting add-on can discard a successfully created vanilla actor
+        // after the native spawn callback. Check once, by ID, without respawning.
+        while (!w.receipts.empty() && w.receipts.front().due<=w.tick)
+        {
+            auto id=w.receipts.front().id;
+            w.receipts.pop_front();
+            auto *a=level.fetchEntity(ActorUniqueID{id},false);
+            if (a && a->isAlive() && !a->mRemoved && zombie(*a)) { ++w.retained; continue; }
+            ++w.earlyLoss;
+            if (w.earlyLoss==1) mod.getLogger().warn("New zombie absent after four ticks. Check external spawn filters, including Vanilla Zombie in Overworld Mob Disabler.");
+            std::erase(w.testActors,id);
+            w.forget(id);
         }
         // Work outside spawn callbacks and the region's borrowed entity list.
         for (unsigned i = 0; i < 32 && !w.pendingBabies.empty(); ++i)
@@ -1912,56 +2315,30 @@ class Host
         }
         if (d.update(time, worldKey(w.id), (d.manual ? monsters : automatic) && !players.empty(), cfg))
         {
-            if (d.active && d.wave == 1 && d.successes==0) w.state.breaches = 0;
+            if (d.active && d.wave == 1 && d.successes==0) { w.state.breaches = 0; w.nextDelivery=0; }
             w.dirty = true;
             w.save();
 
         }
         if (d.active && w.tick % 20==0) w.dirty=true;
-        if (automatic && cfg.naturalDaytime && time % 24000 < 12000 && !players.empty() &&
-            w.brains.size() < cfg.daytimePopulationCap && w.tick % 20 == 0)
-        {
-            w.daytimeCredit = std::min(1.99, w.daytimeCredit + daytimeRate(w.day(), cfg) / 60.);
-            if (w.daytimeCredit >= 1 && spawn(*players[w.turn++ % players.size()], players, true))
-                w.daytimeCredit -= 1;
-        }
+        w.eligible=unsigned(players.size());
+        w.automatic=automatic;
+        w.tnt=rule(level,GameRules::GameRulesIndex::DoTntExplode);
+        w.grief=rule(level,GameRules::GameRulesIndex::MobGriefing);
+        if (w.tick>=w.population.next) encounter(level,players,false);
         if (w.tick >= w.testDeadline) w.testPending = 0;
-        if (monsters && w.testPending && !players.empty() && !w.throttled && w.brains.size() < cfg.activeCap &&
+        if (monsters && w.testPending && !players.empty() && (!w.throttled || w.tick%5==0) && w.brains.size() < cfg.activeCap &&
             spawn(*players[w.turn++ % players.size()], players, true, true)) --w.testPending;
         think(level, players);
         demolitionTick(level,players);
         if (!players.empty()) climb(level, w.day());
-        auto limit = d.budget(uint32_t(w.state.members.size()), cfg);
-        auto before = d.successes;
-        if (monsters && limit && !players.empty())
-        {
-            std::unordered_map<Id, unsigned> counts;
-            for (auto &[id, m] : w.state.members)
-                ++counts[m.owner];
-            for (unsigned n = 0; n < cfg.spawnAttempts && limit; ++n)
-            {
-                auto &p = *players[w.turn++ % players.size()];
-                if (counts[uid(p)] >= cfg.playerCap)
-                    continue;
-                ++d.attempts;
-                if (spawn(p, players))
-                {
-                    if (d.spawned(cfg))
-                        for (auto *recipient : players)
-                        {
-                            if (cfg.warnings)
-                                recipient->sendMessage(d.random ? "§cA horde spawned!" : "§cA horde has spawned!");
-                            scream(*recipient);
-                        }
-                    --limit;
-                    ++counts[uid(p)];
-                }
-            }
-        }
+        auto before=d.successes;
+        if (monsters && d.active) deliver(level,players,false);
         if (d.watchDelivery(before!=d.successes))
         {
             w.dirty = true;
-            mod.getLogger().warn("Horde stopped after 2400 ticks without a valid spawn or free slot");
+            w.lastHorde="timed out: "+w.lastHorde;
+            mod.getLogger().warn("Horde stopped after 2400 ticks. {}",w.lastHorde);
         }
         if (w.tick % 20 == 0 || (d.successes!=before && (!d.remaining || !before)))
             w.save();
@@ -1974,6 +2351,19 @@ class Host
     }
 
   public:
+    bool veto(Mob &mob,Player &p)
+    {
+        std::lock_guard lock(gate);
+        if (!active() || !cfg.blindOrdinary || !overworld(mob) || !zombie(mob)) return false;
+        auto key=uid(mob);
+        if (world->state.members.contains(key)) return false;
+        float d=point(mob.getFeetPos()).distance2(point(p.getFeetPos()));
+        if (exposed(d,sight(p,true),participant(p),[&]{return mob.canSee(p.getHeadPos(),ShapeType::Collision);})) return false;
+        ++world->vetoes;
+        auto it=world->brains.find(key);
+        if (it!=world->brains.end()) it->second.suppressed=true;
+        return true;
+    }
     static Host &get()
     {
         static Host h;
@@ -1988,19 +2378,19 @@ class Host
             try
             {
                 skins.load(readFile(mod.getModDir()/"library/registry.json"),cfg.missingLimbs);
-                auto staged=cfg;
-                // Both choices stay available when Minecraft rebuilds the stack.
-                staged.vanillaSkins=false;
-                staged.tissouTextures=true;
-                staged.tissouAudio=true;
-                privateAssets=prepareResources(mod.getModDir(),staged);
+                privateAssets=prepareResources(mod.getModDir(),cfg);
+                // Leave our empty visual container discoverable for a later
+                // menu switch. Its definitions and fallback PNGs follow cfg.
+                activateFile(mod.getModDir()/"resource_packs/ua_visuals/manifest.json",true);
                 presentationRoot(mod.getModDir());
             }
             catch (std::exception const &ex)
             {
                 assetError=ex.what();
                 mod.getLogger().error("Resource issue, continuing gameplay: {}",assetError);
-                activateFile(mod.getModDir()/"resource_packs/ua_visuals/manifest.json",false);
+                std::error_code ec;
+                privateAssets=fs::is_regular_file(mod.getModDir()/"resource_packs/ua_effects/sounds/ua/horde_scream.ogg",ec);
+                requestPresentation(false,false);
             }
             mod.getLogger().info("Undead Apocalypse 0.1.0-dev." UA_STR(UA_BUILD_NUMBER));
             return true;
@@ -2021,6 +2411,7 @@ class Host
             catch (std::exception const &ex)
             {
                 failed = true;
+                gameError=ex.what();
                 mod.getLogger().error("Host simulation suspended: {}", ex.what());
             }
         });
@@ -2032,10 +2423,11 @@ class Host
             disable();
             return false;
         }
-        listen<ServerCommandRegisterEvent>([this](ServerCommandRegisterEvent &) { commands(); });
+        listen<ServerCommandRegisterEvent>([this](ServerCommandRegisterEvent &) { commands(); registered=true; });
         listen<SpawnedMobEvent>([this](SpawnedMobEvent &e) {
             if (auto m = e.mob(); m && overworld(*m) && active())
             {
+                if (zombie(*m)) ++world->callbacks;
                 if (removeBaby(*m, cfg) && world->pendingBabies.size() < 512)
                 {
                     world->pendingBabies.push_back(uid(*m));
@@ -2059,6 +2451,7 @@ class Host
                     world->stepPositions.erase(id);
                 }
                 std::erase(world->testActors,id);
+                if (auto brain=world->brains.find(id);brain!=world->brains.end()) stopBreaking(e.self().getLevel(),brain->second);
                 world->forget(id);
             }
         });
@@ -2096,7 +2489,7 @@ class Host
                     w.track(uid(a));
                     if (auto it = w.brains.find(uid(a)); it != w.brains.end())
                     {
-                        it->second.memory = {point(attacker->getFeetPos()), w.tick + cfg.memoryTicks, w.tick, 10};
+                        it->second.memory = {point(attacker->getFeetPos()), w.tick + cfg.memoryTicks, w.tick, 10,Cause::Retaliation,uid(*attacker)};
                         it->second.lastTarget = uid(*attacker);
                         it->second.seenTargetUntil = w.tick + cfg.memoryTicks;
                         it->second.retry = 0;
@@ -2159,5 +2552,13 @@ class Host
         return true;
     }
 };
+// Filter new vanilla player assignments at the Mob entry point. Existing
+// targets and paths are invalidated in think() on losing legitimate sight.
+LL_AUTO_TYPE_INSTANCE_HOOK(OrdinaryVision,ll::memory::HookPriority::Low,Mob,&Mob::$setTarget,void,Actor *target)
+{
+    if (target && target->isPlayer() && !this->isClientSide() &&
+        Host::get().veto(*this,static_cast<Player &>(*target))) return;
+    origin(target);
+}
 } // namespace undead
 LL_REGISTER_MOD(undead::Host, undead::Host::get());

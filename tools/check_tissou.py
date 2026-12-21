@@ -39,6 +39,10 @@ def validate(source=None):
         for family, rows in registry.items():
             assert len(rows) == report['summary']['variants'][family]['slots']
             client = read(entity_path(family))['minecraft:client_entity']['description']
+            assert client['min_engine_version']=='1.8.0'
+            if family!='zombie_villager':
+                assert any('v.ua_local = 1 + math.floor(math.random(' in s for s in client['scripts']['initialize'])
+                assert any('q.skin_id' in s for s in client['scripts']['pre_animation'])
             tex = client['textures']
             for path in set(tex.values()):
                 assert path+'.png' in pack.namelist(),path

@@ -53,6 +53,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     z.write('docs/INSTALL.md','INSTALL.md')
     z.write('docs/TESTING.md','TESTING.md')
     z.write('docs/PARITY.md','PARITY.md')
+    z.write('docs/REGRESSION.md','REGRESSION.md')
     z.write('docs/JAVA_FIELDS.md','JAVA_FIELDS.md')
     effects='resource_packs/ua_effects/'
     z.write('effects/manifest.json',effects+'manifest.json')
@@ -115,7 +116,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
                         im.paste(tile,(u,v))
             else:
                 im=im.crop((0,0,im.width,im.height//2))
-            z.writestr(visual+'textures/entity/zombie/'+family+'.png.off',png(im))
+            z.writestr(visual+'textures/entity/zombie/'+family+'.png',png(im))
         definitions=json.loads(pack.read('sounds/sound_definitions.json'))
         if private:
             if args.actions:

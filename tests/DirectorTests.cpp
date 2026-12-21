@@ -1,4 +1,4 @@
-#include "Awareness.hpp"
+#include "Runtime.hpp"
 #include "Priority.hpp"
 #include <chrono>
 #include <iostream>
@@ -26,6 +26,84 @@ int main()
             CHECK(stack==expected);
         }
     Config c;
+    {
+        // One first opportunity on Day 0, no debt while a cap/rule blocks
+        // the session, no spent credit on a failed location.
+        PopulationClock clock;
+        SpawnLog log;
+        CHECK(!clock.due(1,1,false) && clock.credit==1);
+        CHECK(!clock.due(20,1,true) && clock.due(21,1,true));
+        ++log.attempts;
+        CHECK(!log.reject("occupied") && log.accepted==0 && log.rejection=="occupied");
+        CHECK(clock.due(41,1,true));
+        ++log.attempts;
+        CHECK(log.accept(123,{0,62,0},41) && log.accepted==1 && log.lastTick==41);
+        clock.delivered();
+        CHECK(clock.wait(41,1)>1100 && clock.wait(41,1)<=1200);
+        CHECK(spawnBlocker(true,true,true,true,23,24).empty());
+        CHECK(!spawnBlocker(true,true,true,true,24,24).empty());
+        CHECK(!spawnBlocker(true,false,true,true,0,24).empty());
+        CHECK(!spawnBlocker(true,true,false,true,0,24).empty());
+        CHECK(!spawnBlocker(true,true,true,false,0,24).empty());
+        for (unsigned rate:{1,3,6,60})
+        {
+            PopulationClock minute;
+            unsigned count=0;
+            for (int tick=1;tick<=12000;++tick)
+                if (minute.due(tick,rate,true)) { ++count; minute.delivered(); }
+            CHECK(count>=rate*10 && count<=rate*10+1);
+        }
+        CHECK(usableGround("minecraft:grass_block",true) && usableGround("minecraft:sand",true));
+        CHECK(!usableGround("minecraft:oak_leaves",true) && !usableGround("minecraft:stone_slab",true));
+        CHECK(!usableGround("minecraft:stone",false) && !clearSpace(false,"minecraft:stone","minecraft:air"));
+        CHECK(clearSpace(false,"minecraft:short_grass","minecraft:air"));
+        CHECK(!clearSpace(true,"minecraft:air","minecraft:water"));
+        CHECK(!clearSpace(false,"minecraft:flowing_lava","minecraft:air"));
+        CHECK(!scenarioAllowed("demolition",0,false,c) && scenarioAllowed("demolition",0,true,c));
+        CHECK(scenarioAllowed("demolition",30,false,c) && ammoFor(c)==5);
+        CHECK(terrainDamage(c,true,true) && !terrainDamage(c,true,false) && !terrainDamage(c,false,true));
+        auto off=c;
+        off.demolition=false;
+        off.demolitionAmmo=0;
+        CHECK(ammoFor(off)==-1 && !scenarioAllowed("demolition",30,true,off));
+        CHECK(!scenarioAllowed("breaking",30,true,c));
+        off.hordeBlockBreaking=true;
+        off.blockBreakingDay=10;
+        CHECK(!scenarioAllowed("breaking",0,true,off) && scenarioAllowed("breaking",10,false,off));
+        CHECK(supportContact(2,{},1,{.60f,0,0},100,false));
+        CHECK(!supportContact(2,{},1,{1,0,0},100,false));
+        CHECK(!supportContact(2,{0,2,0},1,{},100,false));
+        CHECK(!supportContact(2,{0,1.5f,0},1,{},100,true));
+        CHECK(!canStack({}, {1,0,0},true,true,false) && !canStack({}, {50,6,0},true,true,false));
+        for (auto height:{2,3,5,10})
+        {
+            Point feet{};
+            for (int level=0;level<height;++level)
+            {
+                Point base{.6f,float(level),0};
+                CHECK(canStack(feet,{1,float(height),0},true,true,false));
+                CHECK(supportContact(level+2,feet,level+1,base,100,false));
+                auto step=assistedClimb(55,200,true,float(height)-feet.y);
+                CHECK(step>0 && step<=.20f);
+                feet.y+=1;
+            }
+            CHECK(!canStack(feet,{1,float(height),0},true,true,false));
+        }
+        CHECK(sightLimit(true,true,false,c)==2 && sightLimit(false,true,false,c)==32);
+        int calls=0;
+        auto clear=[&]{ ++calls; return true; };
+        CHECK(!exposed(17*17,sightLimit(true,false,false,c),true,clear) && calls==0);
+        CHECK(!exposed(1,16,false,clear) && calls==0);
+        CHECK(!exposed(1,16,true,[]{return false;}));
+        CHECK(exposed(1,16,true,clear) && calls==1);
+        Memory search;
+        Signal shot{{8,1,2},Cause::Shot,41,40,8,1,50};
+        CHECK(search.remember(shot,2,20));
+        shot.pos.x=40;
+        CHECK(!search.remember(shot,3,20) && search.goal.x==8 && search.expires==22);
+        CHECK(causeName(search.cause)=="gunshot");
+        CHECK(!search.remember(shot,23,20));
+    }
     for (auto type : {"minecraft:zombie","minecraft:husk","minecraft:drowned","minecraft:frostbite"})
     {
         CHECK(filteredBaby(type, true, c.removeBabyUndead));

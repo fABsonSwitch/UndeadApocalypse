@@ -2,7 +2,11 @@
 #include <mutex>
 #include "Resources.hpp"
 #include "Priority.hpp"
+#include <memory>
+#include <mc/deps/core/file/PathView.h>
 #include <mc/resources/ResourcePackManager.h>
+#include <mc/resources/ResourcePackLoader.h>
+#include <mc/deps/core/resource/ResourceLocationPair.h>
 #include <mc/resources/PackStats.h>
 #include <ll/api/memory/Hook.h>
 #include <mc/deps/core/file/Path.h>
@@ -17,6 +21,46 @@
 namespace undead
 {
 static std::mutex presentationMutex;
+using Clients=std::array<std::string,5>;
+static std::atomic<std::shared_ptr<Clients const>> clients;
+static std::atomic<unsigned> observedClients{0}, suppliedClients{0}, loaderClients{0}, rebuilds{0};
+static std::atomic<bool> topFirst{true};
+static thread_local bool scanning=false;
+static std::atomic<unsigned> assetReads{0};
+static void recordRead(std::string_view path,std::string const &data)
+{
+    unsigned bit=0;
+    if (path.starts_with("render_controllers/ua_")) bit=1;
+    else if (path.starts_with("models/entity/ua_")) bit=2;
+    else if (path.starts_with("textures/ua_tzp/")) bit=path.find("/lit_")!=path.npos?8:4;
+    else if (path=="sounds/sound_definitions.json")
+    {
+        if (data.find("sounds/ua/")!=data.npos && data.find("mob.zombie.say")!=data.npos) bit|=16;
+        if (data.find("ua.horde")!=data.npos) bit|=32;
+    }
+    if (bit && (assetReads.load()&bit)!=bit) assetReads.fetch_or(bit);
+}
+static void cacheDefinitions(fs::path const &root,Config const &cfg)
+{
+    auto next=std::make_shared<Clients>();
+    if (cfg.animation!=AnimationMode::TextureOnly)
+        for (int i=0;i<5;++i)
+        {
+            if (!visualEnabled(cfg,i==4?3:i)) continue;
+            auto path=i==4?root/"resource_packs/ua_visuals/entity/zombie_villager.entity.json":clientPath(root,i);
+            auto data=readFile(path).dump();
+            if (clientFamily("entity/read.json",data)!=i) throw std::runtime_error("Client definition family mismatch");
+            (*next)[i]=std::move(data);
+        }
+    clients.store(std::move(next));
+}
+std::string loadEvidence()
+{
+    return "Stack builds "+std::to_string(rebuilds.load())+(topFirst?" front":" back")+
+        " | entity read mask "+std::to_string(observedClients.load())+" | UA supplied "+std::to_string(suppliedClients.load())+
+        " | loader UA "+std::to_string(loaderClients.load())+" | zombie 1 husk 2 drowned 4 villager 8/16"+
+        " | reads "+std::to_string(assetReads.load())+" (RC 1 rig 2 base 4 mask 8 voices 16 warning 32)";
+}
 static fs::path modRoot;
 static std::atomic<int> integration{0};
 int motionIntegration() { return integration.load(); }
@@ -24,6 +68,7 @@ void presentationRoot(fs::path const &root)
 {
     std::lock_guard lock(presentationMutex);
     modRoot=root;
+    cacheDefinitions(root,parseConfig(readFile(root/"config/config.json")));
 }
 static std::atomic<int> observed{-1}, merged{-1}, requested{3};
 int observedPacks() { return observed.load(); }
@@ -35,7 +80,15 @@ static auto &manifestOf(PackInstance const &pack)
 }
 static int kind(PackInstance const &instance)
 {
-    auto const &path=manifestOf(instance).mLocation->mPath->value;
+    auto &m=manifestOf(instance);
+    static const mce::UUID visual(std::string_view("8c72a1a5-2f5c-4107-8e08-9d862443a351"));
+    static const mce::UUID voices(std::string_view("0bd820eb-b1fd-4399-b5ac-efabbe79a9c3"));
+    static const mce::UUID effects(std::string_view("c69fd45d-d343-46c8-a39c-4c69676d3797"));
+    auto &id=m.mIdentity->mId.get();
+    if (id==visual) return 1;
+    if (id==voices) return 2;
+    if (id==effects) return 4;
+    auto const &path=m.mLocation->mPath->value;
     if (path.find("UndeadApocalypse")==std::string::npos) return 0;
     if (path.find("ua_visuals")!=std::string::npos) return 1;
     if (path.find("ua_audio")!=std::string::npos) return 2;
@@ -86,7 +139,15 @@ static int selectPresentation(std::vector<PackInstance> const &packs,bool front)
     if (modRoot.empty()) return requested.load();
     auto c=parseConfig(readFile(modRoot/"config/config.json"));
     integration.store(0);
-    if (!visualEnabled(c,0)) return 0;
+    if (!visualEnabled(c,0))
+    {
+        requested.store(0);
+        clients.store(nullptr);
+        prepareResources(modRoot,c);
+        activateFile(modRoot/"resource_packs/ua_visuals/manifest.json",true);
+        return 0;
+    }
+    struct ScanGuard { ScanGuard(){scanning=true;} ~ScanGuard(){scanning=false;} } guard;
     std::array<Json,4> motions{};
     int mode=0;
     if (c.animation==AnimationMode::Automatic)
@@ -126,9 +187,10 @@ static int selectPresentation(std::vector<PackInstance> const &packs,bool front)
     }
     if (c.animation==AnimationMode::Actions && fs::exists(modRoot/"library/zombie.actions.template")) mode=2;
     bool voices=c.tissouAudio;
-    c.tissouAudio=true;
     prepareResources(modRoot,c,&motions);
+    cacheDefinitions(modRoot,c);
     integration.store(mode);
+    requested.store(voices?3:1);
     return voices?3:1;
 }
 
@@ -148,9 +210,11 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         if (path.ends_with("/vanilla") || path.ends_with("\\vanilla")) front=i>=before/2;
     }
     if (!ours) return result;
+    ++rebuilds;
+    topFirst.store(front);
     int mode=requested.load();
     try { mode=selectPresentation(entries,front); }
-    catch (std::exception const &) { integration.store(-1); }
+    catch (std::exception const &) { integration.store(-1); mode=0; clients.store(nullptr); }
     int mask=prioritize(entries,kind,exchange,mode&1,mode&2,front);
     merged.store(mask);
     return result;
@@ -174,5 +238,46 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         }
     }
     observed.store(mask);
+}
+
+// Work only on the returned client-definition bytes. Never edit another
+// pack, re-open files during reads, or rewrite player/item/animation data.
+static void resolveClient(std::string_view path,std::string &data,bool loader)
+{
+    if (scanning) return;
+    if (!path.starts_with("entity")) { recordRead(path,data); return; }
+    int f=clientFamily(path,data);
+    if (f<0) return;
+    unsigned flag=1u<<f;
+    observedClients.fetch_or(flag);
+    if (!(requested.load()&1)) return;
+    int stack=merged.load();
+    if (stack<0) stack=observed.load();
+    if (stack<0 || !(stack&1)) return;
+    auto cached=clients.load();
+    if (!cached || (*cached)[f].empty()) return;
+    if (data!=(*cached)[f]) data=(*cached)[f];
+    suppliedClients.fetch_or(flag);
+    if (loader) loaderClients.fetch_or(flag);
+}
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    UndeadPackRead,ll::memory::HookPriority::Low,ResourcePack,&ResourcePack::getResource,bool,
+    Core::PathView const &path,std::string &bytes,int index)
+{
+    bool ok=origin(path,bytes,index);
+    if (ok) try { resolveClient(path.getUtf8StringView(),bytes,false); }
+    catch (std::exception const &) { integration.store(-1); }
+    return ok;
+}
+using PairRead=bool (ResourcePackLoader::*)(ResourceLocationPair const &,std::string &,gsl::span<std::string const>) const;
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    UndeadResolvedRead,ll::memory::HookPriority::Low,ResourcePackLoader,
+    static_cast<PairRead>(&ResourcePackLoader::$load),bool,
+    ResourceLocationPair const &request,std::string &bytes,gsl::span<std::string const> extensions)
+{
+    bool ok=origin(request,bytes,extensions);
+    if (ok) try { resolveClient(request.mResourceLocation->mPath->value,bytes,true); }
+    catch (std::exception const &) { integration.store(-1); }
+    return ok;
 }
 } // namespace undead

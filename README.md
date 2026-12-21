@@ -6,6 +6,7 @@ Native Windows x64 development build for the LeviLamina 26.60.14 Bedrock 1.26.60
 - [Tissou library, renderer diagnostics and test commands](docs/TISSOU.md)
 - [Installation and operator commands](docs/INSTALL.md)
 - [Installation and test protocol](docs/TESTING.md)
+- [Dev.18 changes, regression evidence and known limitations](docs/REGRESSION.md)
 - [Parity, limitations and benchmark](docs/PARITY.md)
 - [Java reference fields](docs/JAVA_FIELDS.md)
 

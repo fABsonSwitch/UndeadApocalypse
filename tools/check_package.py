@@ -25,6 +25,18 @@ with ZipFile(args.file) as z:
     for path in names:
         if path.startswith('resource_packs/') and path.endswith('/manifest.json'):
             assert z.read(path.removesuffix('manifest.json')+'pack_icon.png')==icon
+    uuids=[]
+    for pack in ('ua_visuals','ua_audio','ua_effects'):
+        spec=read('resource_packs/'+pack+'/manifest.json')
+        uuids.extend([spec['header']['uuid']]+[module['uuid'] for module in spec['modules']])
+    assert len(set(uuids))==len(uuids)
+    for family in ('zombie','husk','drowned'):
+        path='resource_packs/ua_visuals/textures/entity/zombie/'+family+'.png'
+        data=z.read(path)
+        assert data[:4]==b'\x89PNG' and int.from_bytes(data[16:20],'big')==64
+        assert int.from_bytes(data[20:24],'big')==(64 if family=='drowned' else 32)
+        assert path+'.off' not in names
+    assert not any('textures/entity/steve' in name or 'entity/player.' in name for name in names)
     manifest=read('manifest.json')
     assert manifest['platform']=='client' and manifest['type']=='native'
     dll=z.read(manifest['entry'])
@@ -34,7 +46,7 @@ with ZipFile(args.file) as z:
     assert read('BUILD.json')['version']=='v'+manifest['version']
     assert manifest['version'].encode() in dll
     assert re.fullmatch('[a-f0-9]{40}',read('BUILD.json')['commit'])
-    assert {'INSTALL.md','TESTING.md','PARITY.md'} <= names
+    assert {'INSTALL.md','TESTING.md','PARITY.md','REGRESSION.md'} <= names
     pe=int.from_bytes(dll[60:64],'little')
     assert dll[pe:pe+6]==b'PE\x00\x00\x64\x86'
     assert dll[:2]==b'MZ' and b'll_mod_load\0' in dll
