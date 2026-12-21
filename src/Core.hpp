@@ -27,7 +27,7 @@ struct Config
 #undef FLAG
 #undef NUMBER
     bool emissive = true, preserveEyeColors = true;
-    AnimationMode animation = AnimationMode::Automatic;
+    AnimationMode animation = AnimationMode::Bundled;
 };
 struct HordeState
 {

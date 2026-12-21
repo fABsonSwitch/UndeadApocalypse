@@ -8,6 +8,7 @@ from zipfile import ZipFile,ZIP_DEFLATED
 from tissou import FAMILIES,PACK,ROOT,entity_path,pixels,png,dump
 from PIL import Image
 from pathlib import PurePosixPath
+import bake_motion
 
 src=Path('bin/UndeadApocalypse')
 manifest=json.loads((src/'manifest.json').read_text())
@@ -62,12 +63,23 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     visual='resource_packs/ua_visuals/'
     audio='resource_packs/ua_audio/'
     with ZipFile(PACK) as pack:
+        motion_data=json.loads(bake_motion.SOURCE.read_bytes())
+        baked=bake_motion.bake(pack,motion_data)
+        bake_motion.validate(pack,motion_data,baked)
+        for path,data in baked.items():
+            z.writestr(visual+path,data)
+        for key,path in bake_motion.STOCK.items():
+            z.writestr('library/'+key+'.bma.template',baked[path])
+        z.writestr('library/legacy.template',pack.read(bake_motion.LEGACY))
         for path in pack.namelist():
+            if path in baked:
+                continue
             if path in ('sounds/sound_definitions.json','CREDITS.txt'):
                 continue
             data=pack.read(path)
             if path=='manifest.json':
                 header=json.loads(data)
+                header['header']['version']=header['modules'][0]['version']=[2,7,4]
                 header['header'].update(name='UndeadApocalypse Tissou (bundled)',uuid='8c72a1a5-2f5c-4107-8e08-9d862443a351')
                 header['modules'][0]['uuid']='2cdc95da-ee42-4146-9d04-506b2d86b57a'
                 data=dump(header)
@@ -107,7 +119,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         z.writestr('library/audio.template',dump(definitions))
         z.writestr(audio+'sounds/sound_definitions.json',dump(definitions))
     z.writestr('library/files.json',dump({f.filename:f.file_size for f in z.infolist()
-        if f.filename.startswith(('library/',visual+'textures/ua_tzp/',visual+'models/',visual+'render_controllers/',audio+'sounds/ua/'))}))
+        if f.filename.startswith(('library/',visual+'textures/ua_tzp/',visual+'models/',visual+'animations/',visual+'animation_controllers/',visual+'render_controllers/',audio+'sounds/ua/'))}))
 with ZipFile(out) as z:
     assert z.testzip() is None
 out.with_suffix('.zip.sha256').write_text(hashlib.sha256(out.read_bytes()).hexdigest()+'  '+out.name+'\n')

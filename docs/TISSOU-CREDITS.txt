@@ -2,7 +2,8 @@ Textures, masks, clothing and voices from Tissou's Zombie Pack 2.7 by Tissou.
 Converted for UndeadApocalypse with redistribution permission supplied by the project owner.
 Original artwork and recordings remain the property of their respective authors.
 The They March reference was used for classic rig and animation compatibility.
+Better Mob Animations v2.0.0 by Raboy13. Selected undead clips, controllers and adapted skeletons.
 Animation bindings and adapted rigs from Actions & Stuff 1.13 by Oreville Studios.
-Smooth Moves by Starfish Studios and Prizma Visuals supply motion when active.
+The optional automatic bridge can use compatible motion from active Smooth Moves by Starfish Studios and Prizma Visuals packs.
 Horde scream from Undead Nights. Original blood mark from Zombie Awareness.
 Minecraft and Bedrock are properties of Mojang and Microsoft. Unofficial mod.

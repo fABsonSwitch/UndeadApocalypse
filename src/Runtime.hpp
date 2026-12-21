@@ -157,17 +157,30 @@ inline std::optional<float> floorHeight(int y,std::optional<float> collision,std
         return float(y)+1.f;
     return {};
 }
+inline bool miningActive(uint64_t day, Config const &c)
+{
+    return c.enabled && c.hordeBlockBreaking && day>=c.blockBreakingDay;
+}
 inline bool scenarioAllowed(std::string_view role,uint64_t day,bool test,Config const &c)
 {
     if (role=="demolition") return c.demolition && (test || day>=c.demolitionDay);
     if (role=="stacking" || role=="climbing") return c.hordeClimbing && (test || day>=c.climbStartDay);
-    if (role=="breaking") return c.hordeBlockBreaking && day>=c.blockBreakingDay;
+    if (role=="breaking") return miningActive(day,c);
     return true;
 }
 inline int ammoFor(Config const &c) { return c.demolitionAmmo?int(c.demolitionAmmo):-1; }
 inline bool terrainDamage(Config const &c,bool grief,bool tnt) { return c.demolitionTerrain && grief && tnt; }
 
 enum class ChargeAction { Hold, Throw, Wall };
+enum class FuseRoute { Blocked, Native, Component };
+inline FuseRoute fuseRoute(bool enabled,bool terrain,bool hasComponent)
+{
+    if (!enabled) return FuseRoute::Blocked;
+    if (hasComponent) return FuseRoute::Component;
+    // Bedrock's native PrimedTnt has no per-charge terrain toggle.
+    return terrain ? FuseRoute::Native : FuseRoute::Blocked;
+}
+inline constexpr int chargeFuseTicks=80;
 inline bool chargeTarget(int64_t id,int64_t native,int64_t owner,float distance2)
 {
     return (id==native || id==owner) && distance2<=64.f;
@@ -199,9 +212,9 @@ inline bool chargeWall(std::string_view id,bool blockEntity)
 }
 inline unsigned breachDuration(std::string_view id,uint64_t day,Config const &c)
 {
+    if (!miningActive(day,c)) return 0;
     bool door=breakableDoor(id),glass=breakableGlass(id);
     if ((c.breakDoors && door) || (c.breakGlass && glass)) return c.breachTicks;
-    if (!c.hordeBlockBreaking || day<c.blockBreakingDay) return 0;
     return door ? 90u : glass ? 9u : demolitionTicks(id,c.demolitionTier);
 }
 inline bool supportContact(int64_t id,Point feet,int64_t other,Point base,unsigned strength,bool baby)

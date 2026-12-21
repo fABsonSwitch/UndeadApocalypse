@@ -1,4 +1,5 @@
 #include "Resources.hpp"
+#include "MotionRig.hpp"
 #include "Awareness.hpp"
 #include <iostream>
 #include <chrono>
@@ -26,6 +27,13 @@ template <class F> bool rejects(F f)
 }
 int main(int argc, char **argv)
 {
+    {
+        auto defaultsConfig=parseConfig(defaults());
+        CHECK(defaultsConfig.animation==AnimationMode::Bundled);
+        auto disabled=defaults();
+        disabled["hordeBlockBreaking"]=false;
+        CHECK(!parseConfig(normalizeSettings(disabled)).hordeBlockBreaking);
+    }
     if (argc==3)
     {
         // The files are mod checkpoints. Only decode snapshots in memory.
@@ -82,6 +90,21 @@ int main(int argc, char **argv)
         writeFile(fallback,Json::object());
         other["geometry"]["default"]="geometry.unknown";
         CHECK(!adoptMotion(target,other));
+        auto meshRoot=src.parent_path()/"resource_packs/ua_visuals/models/entity";
+        auto mesh=readFile(meshRoot/"ua_zombie.geo.json");
+        auto stock=findMotionBones(mesh,"geometry.ua_tzp.zombie.default");
+        CHECK(stock && !findMotionBones(mesh,"geometry.nonexistent"));
+        auto fixture=readFile(meshRoot/"ua_bridge_zombie.geo.json");
+        auto joints=findMotionBones(fixture,"geometry.ua_tzp.bridge.zombie.default");
+        CHECK(joints);
+        auto bridged=motionGeometry(mesh,*joints,"zombie");
+        auto skinBones=findMotionBones(bridged,"geometry.ua_tzp.zombie.default");
+        auto litBones=findMotionBones(bridged,"geometry.ua_tzp.zombie.glow");
+        CHECK(skinBones && litBones && skinBones->size()==litBones->size());
+        auto badJoints=*joints;
+        badJoints[0]["parent"]=badJoints[0]["name"];
+        CHECK(motionGeometry(mesh,badJoints,"zombie").is_null());
+        CHECK(motionGeometry(mesh,Json::array(),"zombie").is_null());
         auto smoothTarget=target;
         other["geometry"]["default"]="geometry.external.zombie";
         other["animations"]["walk"]="animation.external.walk";
@@ -149,6 +172,17 @@ int main(int argc, char **argv)
             if (mode==4) continue;
             auto spec=readFile(active)["minecraft:client_entity"]["description"];
             CHECK(spec["textures"].size()>=3269 && spec["render_controllers"].size()==52);
+            if (mode==1)
+            {
+                for (int f=0;f<4;++f)
+                {
+                    auto desc=readFile(clientPath(root,f)).at("minecraft:client_entity").at("description");
+                    CHECK(desc["geometry"]["default"]=="geometry.ua_bma."+std::string(families[f])+".default");
+                    CHECK(desc["animations"]["head_controller"]=="controller.animation.ua_bma.zombie.head");
+                }
+                CHECK(readFile(active.parent_path()/"zombie_villager.entity.json")==readFile(src/"legacy.bma.template"));
+            }
+            else CHECK(readFile(active.parent_path()/"zombie_villager.entity.json")==readFile(src/"legacy.template"));
             if (mode==3 && fs::exists(src/"zombie.actions.template"))
                 CHECK(spec["geometry"]["default"]=="geometry.ua_tzp.bridge.zombie.default");
         }
@@ -164,9 +198,12 @@ int main(int argc, char **argv)
         CHECK(!fs::exists(active) && !fs::exists(manifest) && !fs::exists(fallback) && !fs::exists(voices));
         for (int f=0;f<4;++f) CHECK(!fs::exists(clientPath(root,f)));
         CHECK(screamVolume(c)>0);
+        CHECK(!fs::exists(active.parent_path()/"zombie_villager.entity.json"));
         prepareResources(root,Config{});
         CHECK(fs::exists(active) && fs::exists(manifest) && fs::exists(fallback) && fs::exists(voices));
         for (int f=0;f<4;++f) CHECK(fs::exists(clientPath(root,f)));
+        CHECK(readFile(active)==readFile(src/"zombie.bma.template"));
+        CHECK(readFile(active.parent_path()/"zombie_villager.entity.json")==readFile(src/"legacy.bma.template"));
         auto sounds=readFile(root/"resource_packs/ua_audio/sounds/sound_definitions.json");
         CHECK(sounds.at("sound_definitions").at("mob.zombie.say").at("sounds").size()==195);
         std::cout<<"Resource round trip passed\n";

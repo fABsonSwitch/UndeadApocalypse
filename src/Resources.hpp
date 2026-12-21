@@ -117,7 +117,7 @@ inline bool adoptMotion(Json &target,Json const &source,bool external=false)
         !source.at("scripts").contains("animate")) return false;
     if (!source.contains("geometry") || !source.at("geometry").is_object()) return false;
     auto rig=source.at("geometry").value("default","");
-    if (rig.starts_with("geometry.ua_tzp.")) return false;
+    if (rig.starts_with("geometry.ua_tzp.") || rig.starts_with("geometry.ua_bma.")) return false;
     if (!external && rig!="geometry.zombie.v1.8" && rig!="geometry.zombie.husk.v1.8" &&
         rig!="geometry.zombie.drowned.v1.16" && rig!="geometry.zombie.villager_v2") return false;
     auto scripts=source.at("scripts");
@@ -155,14 +155,24 @@ inline bool prepareResources(fs::path const &root, Config const &cfg,
         auto target=clientPath(root,f);
         std::string name=families[f];
         bool show=visualEnabled(cfg,f);
-        if (f==3) activateFile(visuals/"entity/zombie_villager.entity.json",show && !plain);
+        bool baked=cfg.animation==AnimationMode::Bundled;
+        if (f==3)
+        {
+            auto legacy=visuals/"entity/zombie_villager.entity.json";
+            activateFile(legacy,show && !plain);
+            if (show && !plain)
+            {
+                auto copy=readFile(library/(baked?"legacy.bma.template":"legacy.template"));
+                if (!fs::exists(legacy) || readFile(legacy)!=copy) writeFile(legacy,copy);
+            }
+        }
         if (f<3) activateFile(visuals/"textures/entity/zombie"/(name+".png"),show);
         if (!show || plain)
         {
             activateFile(target,false);
             continue;
         }
-        auto input=library/(name+".template");
+        auto input=library/(name+(baked?".bma.template":".template"));
         auto enhanced=library/(name+".actions.template");
         if (cfg.animation==AnimationMode::Actions && fs::is_regular_file(enhanced)) input=enhanced;
         auto client=readFile(input);

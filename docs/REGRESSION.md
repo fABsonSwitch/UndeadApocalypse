@@ -1,4 +1,15 @@
-# Dev.21 regression checks
+# Dev.22 regression checks
+
+In dev.21, the player confirmed daytime spawning, blood and gunfire investigation, and hand mining. TNT failed at the wall and skins did not animate together.
+
+| Area | Change and check |
+| --- | --- |
+| Motion | Build only the four undead families from Better Mob Animations. Check all 41 clips, six controllers, aliases, bone names, item parents and atlas bounds. Switch the generated resources to vanilla and back, including both zombie villager definitions. An equipped external pack can still supply its own appearance in vanilla mode. |
+| TNT | The dev.21 log reported a missing ExplodeComponent. Native primed TNT now has a separate path when terrain and world rules allow it. Check the targeted wall after the fuse. A primed count alone cannot tell whether the wall broke. |
+| Mining | The default start is Day 30. Check the boundary on Days 29 and 30. Turning off Horde Block Breaking still prevents hand mining on subsequent days. |
+| Night messages | Show the original sunset text at dusk or on the first delivered night wave if the warning was missed. Check a manual night, skipped dusk and a blocked bed. A single bed click should produce one denial. |
+
+## Earlier checks from dev.21
 
 The dev.20 test log showed Bedrock sending three enabled game rules while the mod reported each disabled. Daytime attempts, TNT priming and successful breaches were all zero. Gunshot decisions alone did not establish movement.
 

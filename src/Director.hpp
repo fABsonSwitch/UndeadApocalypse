@@ -63,6 +63,8 @@ inline bool chancePassed(double percent,uint64_t seed)
     return double(mix(seed)%1000000) < percent*10000.;
 }
 inline constexpr char arrivalMessage[]="§cA horde has appeared!";
+// Literal returned by Undead Nights' PlayerEntityBedSleepingMessageMixin.
+inline constexpr char bedDeniedMessage[]="§cYou may not rest now; this is a Night of the Undead";
 inline constexpr char sunsetMessage[]="§cThe sun is starting to set and you feel uneasy about the coming night...";
 
 struct Point
@@ -169,6 +171,13 @@ struct Director
         // Close the dusk gap between the Java warning and the first wave.
         return automatic && scheduled(day,c) && (!history.lastStartedDay || *history.lastStartedDay<day) &&
                time%24000<c.nightStart+c.duration;
+    }
+    // The first delivered night wave covers manual starts and time skips
+    // past dusk. Never repeat the scheduled warning or announce a random horde as a night.
+    bool needsNightMessage(Config const &c) const
+    {
+        return c.warnings && !random && successes==0 && wave==1 &&
+               (manual || warned<start/24000+1);
     }
     bool warnAt(uint64_t time,Config const &c) const
     {

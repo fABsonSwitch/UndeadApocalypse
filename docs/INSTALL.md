@@ -4,7 +4,7 @@ Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close 
 
 ## Client and locally hosted worlds
 
-Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock 1.2.0-beta.3 supplies gunfire events. Leave **Use Vanilla Skins & Sounds** off and choose **Automatic** for equipped animation packs. Rejoin after switching to vanilla, and restart if cached. Other appearance settings require a restart. See [visual checks](TISSOU.md).
+Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock 1.2.0-beta.3 supplies gunfire events. Leave **Use Vanilla Skins, Animations & Sounds** off and choose **Better Mob Animations (bundled)** for the four undead families. This is the default for new installations. Existing configurations retain their mode. The optional **Automatic external bridge** uses compatible equipped packs. Rejoin after switching to vanilla, and restart if cached. Other appearance settings require a restart. See [visual checks](TISSOU.md).
 
 ## Dedicated server
 
@@ -20,4 +20,4 @@ The script puts the enabled resource IDs first in that world's `world_resource_p
 
 ## Gameplay
 
-Disable the separate Overworld Mob Disabler to avoid conflicting filters. **Overworld hostile filter** and **Spawn independently of doMobSpawning** start on. They do not edit world rules. Gameplay values reload about every 40 simulation ticks or with `/undead reload`. Hand mining is opt-in. TNT and hand mining can permanently damage terrain when enabled. Use a disposable world for [testing](TESTING.md).
+Disable the separate Overworld Mob Disabler to avoid conflicting filters. **Overworld hostile filter** and **Spawn independently of doMobSpawning** start on. They do not edit world rules. Gameplay values reload about every 40 simulation ticks or with `/undead reload`. Eligible horde members can mine from Day 30 by default. Existing configurations keep their saved day. Turn off **Horde Block Breaking** to disable mining even after that day. TNT and hand mining can permanently damage terrain when enabled. Use a disposable world for [testing](TESTING.md).

@@ -47,6 +47,10 @@ with ZipFile(args.file) as z:
     assert ('server_resources.ps1' in names)==(manifest['platform']=='server')
     assert read('BUILD.json')['version']=='v'+manifest['version']
     assert manifest['version'].encode() in dll
+    warning='The sun is starting to set and you feel uneasy about the coming night...'
+    denial='You may not rest now; this is a Night of the Undead'
+    for line in (warning,denial):
+        assert ('\u00a7c'+line).encode('utf-8') in dll
     assert re.fullmatch('[a-f0-9]{40}',read('BUILD.json')['commit'])
     assert {'INSTALL.md','TESTING.md','PARITY.md','REGRESSION.md'} <= names
     pe=int.from_bytes(dll[60:64],'little')
@@ -56,12 +60,12 @@ with ZipFile(args.file) as z:
     assert dll==Path('bin/UndeadApocalypse/UndeadApocalypse.dll').read_bytes()
     opts=[v for group in read('modmenu.json')['config']['files'][0]['sections'] for v in group['options']]
     cfg=read('default-config.json')
-    assert len(opts)==len(cfg) and cfg['animationMode']==0 and not cfg['vanillaSkins'] and cfg['tissouTextures']
+    assert len(opts)==len(cfg) and cfg['animationMode']==1 and not cfg['vanillaSkins'] and cfg['tissouTextures']
     assert cfg['tissouAudio'] and cfg['emissiveEyes'] and cfg['hordeSound'] and cfg['hordeVolumePercent']==120
     assert cfg['preventSleep'] and cfg['randomizeEncounters'] and cfg['randomGainPoints']==15
     assert cfg['awarenessEndPercent']==125 and set(o['key'] for o in opts)==set(cfg)
     assert cfg['daytimeLocalMinimum']==2 and cfg['daytimeRefillSeconds']==20
-    assert not cfg['hordeBlockBreaking'] and cfg['demolition'] and cfg['demolitionAmmo']==5
+    assert cfg['hordeBlockBreaking'] and cfg['blockBreakingDay']==30 and cfg['demolition'] and cfg['demolitionAmmo']==5
     for opt in opts:
         val=cfg[opt['key']]
         if 'min' in opt:
@@ -100,6 +104,9 @@ with ZipFile(args.file) as z:
             assert z.read(blood_path)==jar.read('assets/zombieawareness/textures/entities/bloodx64.png')
     if args.undead:
         with ZipFile(args.undead) as jar:
+            assert json.loads(jar.read('assets/undeadnights/lang/en_us.json'))['message.undeadnights.horde_night']==warning
+            mixin,=[name for name in jar.namelist() if name.endswith('/PlayerEntityBedSleepingMessageMixin.class')]
+            assert denial.encode() in jar.read(mixin)
             assert z.read('resource_packs/ua_effects/sounds/ua/horde_scream.ogg')==jar.read('assets/undeadnights/sounds/horde_scream.ogg')
     if args.actions:
         with ZipFile(args.actions) as pack:
@@ -114,7 +121,17 @@ with ZipFile(args.file) as z:
     from tissou import PACK,ROOT,FAMILIES,entity_path
     assert read('library/registry.json')==json.loads((ROOT/'registry.json').read_bytes())
     with ZipFile(PACK) as ref:
+        import bake_motion
+        data=json.loads(bake_motion.SOURCE.read_bytes())
+        baked=bake_motion.bake(ref,data)
+        assert bake_motion.validate(ref,data,baked)==(41,6)
+        for path,blob in baked.items():
+            assert z.read(rp+path)==blob,path
+        for key,path in bake_motion.STOCK.items():
+            assert z.read('library/'+key+'.bma.template')==baked[path]
+        assert z.read('library/legacy.template')==ref.read(bake_motion.LEGACY)
         for path in ref.namelist():
+            if path in baked: continue
             if path not in ('manifest.json','CREDITS.txt','sounds/sound_definitions.json'):
                 assert z.read((audio if path.startswith('sounds/') else rp)+path)==ref.read(path),path
         for family in FAMILIES:

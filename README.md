@@ -13,7 +13,7 @@ Both builds include the same Tissou 2.7 skins, masks and voices, Zombie Awarenes
 
 **Installation matters.** Remove overlapping mob disablers from the world when using the built-in Overworld hostile filter. Mod-driven events run independently of `doMobSpawning` by default. Peaceful, player eligibility and spawn safety checks still apply. Destructive gameplay respects the world's damage rules. Test in a disposable world first.
 
-**Resource settings.** Use ModMenuBE on the client or the host JSON configuration. Automatic mode reads animation bindings from the active pack and keeps Tissou's appearance. External animation clips require their source pack to be active. See [visual diagnostics and credits](docs/TISSOU.md). Check [the test scope](docs/REGRESSION.md) for features that still need gameplay verification.
+**Resource settings.** Use ModMenuBE on the client or the host JSON configuration. **Better Mob Animations (bundled)** adds motion to Tissou zombies, husks, drowned and zombie villagers by default. Turn on **Use Vanilla Skins, Animations & Sounds** and rejoin to disable all three overrides. Restart if cached. **Automatic external bridge** remains an option for compatible equipped packs. See [visual diagnostics and credits](docs/TISSOU.md). Check [the test scope](docs/REGRESSION.md) for features that still need gameplay verification.
 
 ## Build from source
 
@@ -26,6 +26,6 @@ python tools/check_tissou.py
 ./tools/build.ps1 -TaczSource 'C:/references/TACZ-Bedrock-1.2.0-beta.3.zip' -TargetType server
 ```
 
-The matching TACZ SDK is used at build time. TACZ is optional at runtime. The bundled assets are already prepared. To refresh them from the originals, use `tools/tissou.py` and `tools/import_assets.py`. See [the native workflow](.github/workflows/native.yml) for the three C++ suites and archive checks. The release job compares every shared file before uploading the two ZIPs. It keeps checksums in CI artifacts.
+The matching TACZ SDK is used at build time. TACZ is optional at runtime. The bundled assets are already prepared. To refresh them from the originals, use `tools/tissou.py`, `tools/import_assets.py` and `python tools/bake_motion.py --import-pack Better-Mob-Animations-1.18.mcpack`. See [the native workflow](.github/workflows/native.yml) for the three C++ suites and archive checks. The release job compares every shared file before uploading the two ZIPs. It keeps checksums in CI artifacts.
 
 This is an unofficial project. Original recordings, art and animation assets belong to their creators. See [credits](docs/TISSOU-CREDITS.txt) and the [Java field inventory](docs/JAVA_FIELDS.md).

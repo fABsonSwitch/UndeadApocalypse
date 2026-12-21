@@ -23,7 +23,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='emissiveEyes':
         opt.update(label='Original emissive masks',description='Requires restart. Uses only the supplied glowing pixels.')
     if key=='vanillaSkins':
-        opt.update(label='Use Vanilla Skins & Sounds',description='Turns off all Tissou skins and voices together. Rejoin to rebuild resources. Restart if cached. Horde warnings and blood stay enabled.')
+        opt.update(label='Use Vanilla Skins, Animations & Sounds',description='Turns off Tissou skins, Better Mob Animations and Tissou voices together. Rejoin to rebuild resources. Restart if cached. Horde warnings and blood stay enabled.')
     if key=='hordeSound':
         opt.update(description='Play a warning on the first spawn of each wave. Uses the original Undead Nights sound.')
     if key=='hordeVolumePercent':
@@ -61,15 +61,17 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='demolitionTerrain':
         opt.update(description='Allow TNT terrain damage when mobGriefing and TNT explosions are enabled.')
     if key=='hordeBlockBreaking':
-        opt.update(description='Allow horde and elite zombies to break permitted blocks after unlock. Requires mobGriefing.')
+        opt.update(label='Horde Block Breaking',description='Allow hand mining from the configured day. Off remains off after the unlock and after restarts. Requires mobGriefing. TNT is separate.')
+    if key=='blockBreakingDay':
+        opt.update(label='Hand mining start day',description='Day 30 by default. Zero starts immediately when Horde Block Breaking is on.')
     if key=='removeBabyUndead':
         opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
-            dict(value=i,label=v) for i,v in enumerate(['Automatic (Tissou)','Undead Apocalypse','Vanilla motions + Tissou','Actions & Stuff 1.13','Texture only'])],
-            description='Automatic checks for compatible motion bindings. Modes 1 and 2 use Bedrock motions. Mode 3 needs the original pack for its animation clips. Mode 4 only replaces static textures.')
+            dict(value=i,label=v) for i,v in enumerate(['Automatic external bridge','Better Mob Animations (bundled)','Vanilla motions + Tissou','Actions & Stuff 1.13','Texture only'])],
+            description='Bundled uses the four undead families only. Automatic tries the equipped pack. Actions & Stuff needs its original pack. Texture only replaces static textures.')
     if key in ('breakDoors','breakGlass'):
-        opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
+        opt['description']='Uses the dedicated breach timer for these blocks once hand mining is active. No land-claim integration.'
     if key=='publishSkinId':
         opt['description']='Host publishes a stable skin number if the zombie supports it. Restart to change. Without it appearances are client-local.'
     if key=='daylightBurning':
