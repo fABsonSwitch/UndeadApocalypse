@@ -46,7 +46,9 @@ with ZipFile(args.file) as z:
     assert args.file.name==f"fABs-Undead-Apocalypse-{manifest['platform'].capitalize()}-x64-Windows.zip"
     assert ('server_resources.ps1' in names)==(manifest['platform']=='server')
     assert read('BUILD.json')['version']=='v'+manifest['version']
-    assert manifest['version'].encode() in dll
+    assert ('UndeadApocalypse '+manifest['version']+' | Tissou 2.7').encode() in dll
+    assert ('UndeadApocalypse '+manifest['version']+' | native loaded').encode() in dll
+    assert ('Undead Apocalypse '+manifest['version']).encode() in dll
     warning='The sun is starting to set and you feel uneasy about the coming night...'
     denial='You may not rest now; this is a Night of the Undead'
     for line in (warning,denial):

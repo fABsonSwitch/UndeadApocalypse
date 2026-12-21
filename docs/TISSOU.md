@@ -1,8 +1,8 @@
 # Tissou 2.7 visual test guide
 
-**Prerelease for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. Both targets use the same bundled resources. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
+**v1.0.0 for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. Both targets use the same bundled resources. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
 
-## Bundled animations in dev.23
+## Bundled animations
 
 Choose **Appearance → Zombie animations → Better Mob Animations (bundled)** and restart if upgrading from an earlier mode. New installations use this automatically. Only the zombie, husk, drowned and zombie villager families receive these motions. The bundled files include 41 clips, six controllers and articulated models fitted to the Tissou textures. Both zombie villager identifiers are covered. The standalone animation pack is unnecessary. The Overworld hostile filter allows both zombie villager identifiers. Use `/undead visual spawn zombie_villager 1` on a clear flat floor. One Tissou base skin combines with seven biome outfits, fourteen profession layers and five badges. This family has no separate Tissou emissive mask.
 

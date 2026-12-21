@@ -6,6 +6,12 @@ Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close 
 
 Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock 1.2.0-beta.3 supplies gunfire events. Leave **Use Vanilla Skins, Animations & Sounds** off and choose **Better Mob Animations (bundled)** for the four undead families. This is the default for new installations. Existing configurations retain their mode. The optional **Automatic external bridge** uses compatible equipped packs. Rejoin after switching to vanilla, and restart if cached. Other appearance settings require a restart. See [visual checks](TISSOU.md).
 
+### Existing worlds
+
+Back up your world first. Disable the separate Overworld Mob Disabler in the world's behavior packs and reopen the world through the instance that has the client DLL installed. No new world is required. With the built-in filter on, newly spawning hostiles follow the mod's allowlist. Other hostiles already present may remain until they despawn. Choose a non-Peaceful difficulty and enter Survival or Adventure in the Overworld.
+
+The mod uses the world's current day. On Day 30 or later, hand mining and demolition zombies may already be available. Check **Horde Block Breaking** and **Demolition terrain** before playing near builds. For troubleshooting with commands, use `/undead version`, `/undead spawning status` and `/undead next`.
+
 ## Dedicated server
 
 Use **Server** on the Windows Bedrock Dedicated Server version supported by LeviLamina 26.60.14. Install LeviLamina for the server first. This archive ships the server mod, without a copy of Bedrock or the loader. If hosting a new world, allow the server to create it first and then stop the server. Set gameplay options in `mods/UndeadApocalypse/config/config.json` on the host.

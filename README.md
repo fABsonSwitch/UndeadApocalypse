@@ -2,7 +2,7 @@
 
 A native Minecraft Bedrock mod for **LeviLamina 26.60.14 on Windows x64**. Ordinary zombies can appear in daylight from Day 0. Their senses respond to sound, blood and sight. Random hordes grow more likely as time passes, and scheduled Undead Nights bring waves, climbers and TNT carriers.
 
-[Download the latest development build](https://github.com/fABsonSwitch/UndeadApocalypse/releases) · [Installation](docs/INSTALL.md) · [Short checklist](docs/TESTING.md) · [Regression notes](docs/REGRESSION.md) · [Java comparison](docs/PARITY.md)
+[Download v1.0.0](https://github.com/fABsonSwitch/UndeadApocalypse/releases/tag/v1.0.0) · [Installation](docs/INSTALL.md) · [Short checklist](docs/TESTING.md) · [Regression notes](docs/REGRESSION.md) · [Java comparison](docs/PARITY.md)
 
 | Choose one build for each installation | Where it runs |
 | --- | --- |
@@ -26,6 +26,6 @@ python tools/check_tissou.py
 ./tools/build.ps1 -TaczSource 'C:/references/TACZ-Bedrock-1.2.0-beta.3.zip' -TargetType server
 ```
 
-The matching TACZ SDK is used at build time. TACZ is optional at runtime. The bundled assets are already prepared. To refresh them from the originals, use `tools/tissou.py`, `tools/import_assets.py` and `python tools/bake_motion.py --import-pack Better-Mob-Animations-1.18.mcpack`. See [the native workflow](.github/workflows/native.yml) for the three C++ suites and archive checks. The release job compares every shared file before uploading the two ZIPs. It keeps checksums in CI artifacts.
+The matching TACZ SDK is used at build time. TACZ is optional at runtime. The bundled assets are already prepared. To refresh them from the originals, use `tools/tissou.py`, `tools/import_assets.py` and `python tools/bake_motion.py --import-pack Better-Mob-Animations-1.18.mcpack`. See [the native workflow](.github/workflows/native.yml) for the three C++ suites and archive checks. The release job compares every shared file and verifies both downloads. It keeps checksums in CI artifacts. Local builds default to 1.0.0. For a stable release, add its notes under `docs/releases/vX.Y.Z.md` and push a matching `vX.Y.Z` tag on a commit titled `Release vX.Y.Z`. Regular pushes to main continue to publish development builds.
 
 This is an unofficial project. Original recordings, art and animation assets belong to their creators. See [credits](docs/TISSOU-CREDITS.txt) and the [Java field inventory](docs/JAVA_FIELDS.md).

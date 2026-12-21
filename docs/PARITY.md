@@ -1,8 +1,8 @@
 # Core gameplay comparison
 
-See [dev.23 changes and evidence](REGRESSION.md) for the current implementation and outstanding game checks.
+See [v1.0.0 changes and evidence](REGRESSION.md) for the current implementation and outstanding game checks.
 
-The baseline is the [Dev.8 source](https://github.com/fABsonSwitch/UndeadApocalypse/commit/4ff0a8c943e50381dc4dbf6df287606cd2751e47). Dev.13 was a7f0f47. No gameplay has been run for this revision. [TESTING.md](TESTING.md) contains the acceptance checklist. [JAVA_FIELDS.md](JAVA_FIELDS.md) inventories reference fields, including ones outside this port.
+The baseline is the [Dev.8 source](https://github.com/fABsonSwitch/UndeadApocalypse/commit/4ff0a8c943e50381dc4dbf6df287606cd2751e47). Dev.13 was a7f0f47. The release notes distinguish in-game checks on dev.23 from checks that remain open. [TESTING.md](TESTING.md) contains the acceptance checklist. [JAVA_FIELDS.md](JAVA_FIELDS.md) inventories reference fields, including ones outside this port.
 
 ## Evidence and design choices
 

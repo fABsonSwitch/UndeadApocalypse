@@ -1,6 +1,5 @@
 add_rules("mode.release")
-local ua_run = os.getenv("GITHUB_RUN_NUMBER") or "local"
-local ua_version = "0.1.0-dev." .. ua_run
+local ua_version = os.getenv("UA_VERSION") or "1.0.0"
 set_version(ua_version)
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 option("target_type")
@@ -25,7 +24,7 @@ target("UndeadApocalypse")
     end
     add_links("tacz")
     add_shflags("/DELAYLOAD:tacz.dll", {force=true})
-    add_defines("UA_BUILD_NUMBER=" .. ua_run, "NOMINMAX", "UNICODE", "_HAS_CXX23=1")
+    add_defines("UA_VERSION=" .. ua_version, "NOMINMAX", "UNICODE", "_HAS_CXX23=1")
     add_cxflags("/EHs", "/utf-8", "-Wno-microsoft-cast", "-Wno-invalid-offsetof", "-Wno-c++2b-extensions", "-Wno-microsoft-include", "-Wno-ignored-qualifiers")
     add_includedirs("src", "build/TACZ/include")
     add_files("src/native/*.cpp")

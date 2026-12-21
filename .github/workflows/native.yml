@@ -1,5 +1,12 @@
 name: fABs Undead Apocalypse Windows builds
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.1-dev.{0}', github.run_number) }}
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true
@@ -7,6 +14,8 @@ permissions:
   contents: read
 jobs:
   native:
+    # A release commit builds once on its matching tag.
+    if: github.event_name != 'push' || github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'Release v')
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +33,8 @@ jobs:
         name: Build ${{ matrix.platform }} with pinned TaCZ SDK
         shell: pwsh
         run: |
+          if ($env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$') { throw 'Unexpected version' }
+          $env:UA_VERSION = $env:VERSION.Substring(1)
           Invoke-WebRequest https://github.com/MRUIAW/TACZ-Bedrock/archive/refs/tags/v1.2.0-beta.3.zip -OutFile tacz-sdk.zip
           python -m pip install Pillow
           python tools/check_tissou.py
@@ -48,9 +59,9 @@ jobs:
           path: |
             ${{ steps.build.outputs.archive }}
             ${{ steps.build.outputs.archive }}.sha256
-  prerelease:
+  publish:
     needs: native
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -62,7 +73,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: v0.1.0-dev.${{ github.run_number }}
         run: |
           sha256sum -c *.sha256
           python3 - <<'PY'
@@ -77,4 +87,15 @@ jobs:
           c,s=files('Client'),files('Server')
           assert c.pop('UndeadApocalypse.dll')!=s.pop('UndeadApocalypse.dll') and c==s
           PY
-          gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip --target "$GITHUB_SHA" --prerelease --title "fABs Undead Apocalypse $VERSION" --notes "Windows x64 client and dedicated server for LeviLamina 26.60.14. Both include Tissou 2.7 skins, masks and voices, the original blood mark, Undead Nights scream and animation bridges. Includes bundled Better Mob Animations for zombies, husks, drowned and zombie villagers. Both zombie villager IDs can spawn through the Overworld filter with Tissou clothing and their own 12 audio clips. Select the bundled option when upgrading. The vanilla switch disables matching skins, motions and voices together. Adds a native TNT path, Day 30 hand mining by default and original Undead Nights messages. Extract the relevant ZIP into mods/UndeadApocalypse. Read INSTALL.md before server use. In-game and multiplayer acceptance pending."
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            gh api "repos/$GH_REPO/contents/docs/releases/$VERSION.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > notes.md
+            test -s notes.md
+            flags=(--verify-tag --latest --notes-file notes.md)
+          else
+            flags=(--prerelease --notes "Development build for LeviLamina 26.60.14. Extract the matching client or server ZIP into mods/UndeadApocalypse. See INSTALL.md and TESTING.md.")
+          fi
+          gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip --target "$GITHUB_SHA" --title "fABs Undead Apocalypse $VERSION" "${flags[@]}"
+          gh release download "$VERSION" --dir published --pattern '*.zip'
+          (cd published && sha256sum -c ../*.sha256)

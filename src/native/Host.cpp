@@ -1659,7 +1659,7 @@ class Host
     void visualCommands(ll::command::CommandHandle &cmd)
     {
         cmd.overload().text("version").execute([](CommandOrigin const &,CommandOutput &out) {
-            out.success("UndeadApocalypse 0.1.0-dev." UA_STR(UA_BUILD_NUMBER) " | Tissou 2.7");
+            out.success("UndeadApocalypse " UA_STR(UA_VERSION) " | Tissou 2.7");
         });
         for (std::string name:{"status","count","validate","errors","priority","resolve"})
             cmd.overload().text("assets").text(name).execute([this,name](CommandOrigin const &,CommandOutput &out) {
@@ -1982,7 +1982,7 @@ class Host
         visualCommands(cmd);
         cmd.overload().text("diagnose").execute([this](CommandOrigin const &,CommandOutput &out){
             std::lock_guard lock(gate);
-            out.success("UndeadApocalypse dev." UA_STR(UA_BUILD_NUMBER) " | native loaded | commands "+
+            out.success("UndeadApocalypse " UA_STR(UA_VERSION) " | native loaded | commands "+
                 std::string(registered?"registered":"pending")+" | listeners "+std::to_string(listeners.size())+
                 " | missing "+std::to_string(missingEvents)+(taczEvents?" | TACZ attached":" | TACZ unavailable"));
             out.success("Config "+(configError.empty()?std::string(cfg.enabled?"enabled":"disabled"):configError)+
@@ -2737,7 +2737,7 @@ class Host
                 bundledScream=fs::is_regular_file(mod.getModDir()/"resource_packs/ua_effects/sounds/ua/horde_scream.ogg",ec);
                 requestPresentation(false,false);
             }
-            mod.getLogger().info("Undead Apocalypse 0.1.0-dev." UA_STR(UA_BUILD_NUMBER));
+            mod.getLogger().info("Undead Apocalypse " UA_STR(UA_VERSION));
             return true;
         }
         catch (std::exception const &ex)

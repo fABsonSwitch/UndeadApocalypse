@@ -1,4 +1,8 @@
-# Dev.23 regression checks
+# v1.0.0 regression checks
+
+The release retains the gameplay and resources of dev.23. In-game checks on dev.23 confirmed zombie villager appearance and motion, TNT wall damage, the night warning and blocked sleep. The combined vanilla switch and voice playback, Day 30 hand mining and the manual off setting were inconclusive. Multiplayer remains unverified.
+
+## Changes tested in dev.23
 
 In dev.21, the player confirmed daytime spawning, blood and gunfire investigation, and hand mining. TNT failed at the wall and skins did not animate together.
 
@@ -26,4 +30,4 @@ The dev.20 test log showed Bedrock sending three enabled game rules while the mo
 
 ## Evidence limits
 
-Portable tests cover the decision logic, deterministic simulations, settings, checkpoint restoration, resource switching and binding merges. Package checks cover 1,787 registered slots, texture mappings, the bundled audio and blood mark. A compile or an accepted path does not confirm a visible result in Bedrock. Real-world spawns, motion under Smooth Moves and Prizma, shader output, TACZ reactions, wall damage and multiplayer resource delivery still require live checks.
+Portable tests cover the decision logic, deterministic simulations, settings, checkpoint restoration, resource switching and binding merges. Package checks cover 1,787 registered slots, texture mappings, the bundled audio and blood mark. A compile or an accepted path does not confirm a visible result in Bedrock. Motion under Smooth Moves and Prizma, shader output and multiplayer resource delivery still require separate live checks.

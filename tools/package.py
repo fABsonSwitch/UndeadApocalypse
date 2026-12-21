@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import hashlib
 import os
+import re
 import subprocess
 from zipfile import ZipFile,ZIP_DEFLATED
 from tissou import FAMILIES,PACK,ROOT,entity_path,pixels,png,dump
@@ -19,9 +20,9 @@ target=manifest['platform'].capitalize()
 out=Path('dist')/f'fABs-Undead-Apocalypse-{target}-x64-Windows.zip'
 commit = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
 version = 'v'+manifest['version']
-assert version.startswith('v0.1.0-dev.')
-if 'GITHUB_RUN_NUMBER' in os.environ:
-    assert version == 'v0.1.0-dev.' + os.environ['GITHUB_RUN_NUMBER']
+assert re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-dev\.[0-9]+)?', version)
+if 'UA_VERSION' in os.environ:
+    assert version == 'v' + os.environ['UA_VERSION']
 out.parent.mkdir(exist_ok=True)
 keys={v['key'] for section in json.loads((menu/'modmenu.json').read_text())['config']['files'][0]['sections']
       for v in section['options']}
