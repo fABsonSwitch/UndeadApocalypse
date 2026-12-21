@@ -1579,7 +1579,7 @@ class Host
         int f=familyOf(actor.getTypeName());
         if (!assetError.empty() || !visualEnabled(startup,f) || !startup.publishSkinId ||
             startup.animation==AnimationMode::TextureOnly || actor.isClientSide()) return false;
-        if (f==3) return requested<=1; // profession, skin and biome remain entirely vanilla
+        if (f==3) return requested<=1; // Render the Tissou base and clothing from the original profession and biome data.
         int current=wireSkin(actor);
         bool carrier=f==0 && actor.hasTag("ua_variant_demolition");
         if (carrier) requested=skins.choose(f,uid(actor),true);
@@ -1612,7 +1612,7 @@ class Host
         int f=familyOf(actor.getTypeName());
         if (f<0) return "Unsupported family";
         if (!visualEnabled(startup,f) || startup.animation==AnimationMode::TextureOnly) return "No variant renderer";
-        if (f==3) return "zombie_villager 1 | vanilla profession and biome";
+        if (f==3) return "zombie_villager 1 | Tissou base with biome and profession layers";
         int stored=savedSkin(actor), wire=wireSkin(actor);
         return std::string(families[f])+" | saved "+(skins.valid(f,stored-marker(f))?std::to_string(stored-marker(f)):"none")+
             " | SkinId "+(wire<0?"absent":std::to_string(wire))+
@@ -1652,7 +1652,7 @@ class Host
         }
         if (!placed) return out.error("No sample placed. Use a clear flat floor, face forward and retry");
         out.success("Placed "+std::to_string(placed)+"/"+std::to_string(ids.size())+" "+families[f]+
-                    (f==3?" | vanilla clothing data":" | SkinId published "+std::to_string(sync)+
+                    (f==3?" | Tissou base and clothing requested":" | SkinId published "+std::to_string(sync)+
                      (sync<placed?" | unsynced clients choose locally":"")));
     }
 
@@ -1779,7 +1779,7 @@ class Host
                             (d.at("geometry").at("default").get<std::string>().starts_with("geometry.ua_bma.")?
                                 " | controller.render.ua_bma.":" | controller.render.ua.")+families[f]+".base_"+std::to_string((id-1)/64*64));
                     }
-                    else out.success("Client-selected variant unknown");
+                    else if (f!=3) out.success("Client-selected variant unknown");
                 }
                 catch (std::exception const &ex) { out.error(std::string(ex.what())); }
                 return;

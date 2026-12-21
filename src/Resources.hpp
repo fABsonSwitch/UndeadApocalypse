@@ -196,6 +196,7 @@ inline bool prepareResources(fs::path const &root, Config const &cfg,
         if (!fs::exists(target) || readFile(target)!=client) writeFile(target,client);
     }
     activateFile(visuals/"manifest.json",enabled);
+    activateFile(folder/"ua_audio/sounds.json",enabled && cfg.tissouAudio);
     auto sound=readFile(library/"audio.template");
     auto &defs=sound.at("sound_definitions");
     bool scream=defs.contains("ua.horde") || fs::is_regular_file(folder/"ua_effects/sounds/ua/horde_scream.ogg");

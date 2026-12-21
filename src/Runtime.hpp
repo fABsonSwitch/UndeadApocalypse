@@ -24,13 +24,14 @@ inline bool filterHostile(std::string_view id,bool monster,bool overworld,Config
 {
     if (!overworld || !c.enabled || !c.overworldHostileFilter) return false;
     if (id.starts_with("minecraft:")) id.remove_prefix(10);
-    if (id=="zombie" || id=="drowned" || id=="husk" || id=="frostbite" || id=="frostbite_zombie" ||
+    if (id=="zombie" || id=="drowned" || id=="husk" || id=="zombie_villager" || id=="zombie_villager_v2" ||
+        id=="frostbite" || id=="frostbite_zombie" ||
         id=="pillager" || id=="vindicator" || id=="evocation_illager" || id=="evoker" ||
         id=="illusion_illager" || id=="illusioner" || id=="ravager") return false;
     // Pre-cancel known hostiles. Other hostile definitions are identified by
     // the engine Monster category once the spawn event supplies an actor.
     constexpr std::string_view denied[]={
-        "creeper","skeleton","stray","bogged","parched","wither_skeleton","zombie_villager","zombie_villager_v2",
+        "creeper","skeleton","stray","bogged","parched","wither_skeleton",
         "spider","cave_spider","enderman","silverfish","endermite","phantom","slime","magma_cube","witch","vex",
         "guardian","elder_guardian","warden","breeze","creaking","blaze","ghast","hoglin","zoglin","piglin",
         "piglin_brute","zombie_pigman","shulker","wither","ender_dragon","zombie_nautilus","camel_husk"

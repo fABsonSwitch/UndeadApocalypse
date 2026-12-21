@@ -86,7 +86,7 @@ with ZipFile(args.file) as z:
         assert bb['uv']['uv_size']==[64,64] and 'flipbook' not in bb['uv']
         assert components['minecraft:particle_initial_speed']==0
         assert components['minecraft:emitter_rate_instant']['num_particles']==1
-    assert cfg['independentSpawning'] and cfg['overworldHostileFilter']
+    assert cfg['independentSpawning'] and cfg['overworldHostileFilter'] and cfg['zombieVillagerTextures']
     rp='resource_packs/ua_visuals/'
     audio='resource_packs/ua_audio/'
     assert {'TISSOU.md','TISSOU-CREDITS.txt','library/audit.zip','library/registry.json','library/summary.json'}<=names
@@ -138,12 +138,29 @@ with ZipFile(args.file) as z:
             assert z.read('library/'+family+'.template')==ref.read(entity_path(family))
         definitions=read('library/audio.template')
         assert definitions==read(audio+'sounds/sound_definitions.json')
+        routes=read(audio+'sounds.json')['entity_sounds']['entities']
+        assert set(routes)=={'zombie_villager','zombie_villager_v2'}
+        expected={'ambient':('say',3),'hurt':('hurt',2),'death':('death',2),'step':('step',5)}
+        for entity,route in routes.items():
+            assert set(route['events'])==set(expected)
+            for event,(stem,count) in expected.items():
+                key=route['events'][event]
+                if isinstance(key,dict): key=key['sound']
+                assert key==('ua.tzp.' if stem=='step' else '')+'mob.zombie_villager.'+stem
+                sounds=definitions['sound_definitions'][key]['sounds']
+                assert len(sounds)==count
+                assert all(z.read(audio+s['name']+'.ogg').startswith(b'OggS') for s in sounds)
         assert 'ua.horde' not in definitions['sound_definitions']
         assert 'ua.horde' in read('resource_packs/ua_effects/sounds/sound_definitions.json')['sound_definitions']
         definitions['sound_definitions'].pop('ua.horde',None)
         assert definitions==json.loads(ref.read('sounds/sound_definitions.json'))
     if args.source:
         with ZipFile(args.source) as source:
+            for event,(stem,count) in expected.items():
+                key=('ua.tzp.' if stem=='step' else '')+'mob.zombie_villager.'+stem
+                sounds=definitions['sound_definitions'][key]['sounds']
+                assert sorted(z.read(audio+s['name']+'.ogg') for s in sounds)==sorted(
+                    source.read(f'assets/minecraft/sounds/mob/zombie_villager/{stem}{i}.ogg') for i in range(1,count+1))
             from check_tissou import validate
             validate(source)
     print('Verified',len(names),'files,',len(opts),'options, and exact DLL match')

@@ -22,9 +22,14 @@ int main()
         options.independentSpawning=false;
         CHECK(!automaticSpawns(false,options) && automaticSpawns(true,options));
         for (auto id:{"minecraft:zombie","minecraft:drowned","minecraft:husk","minecraft:frostbite",
+                     "minecraft:zombie_villager","minecraft:zombie_villager_v2","zombie_villager","zombie_villager_v2",
                      "minecraft:pillager","minecraft:evocation_illager","vindicator","illusioner","ravager"})
-            CHECK(!filterHostile(id,true,true,options));
-        for (auto id:{"minecraft:zombie_villager_v2","minecraft:creeper","spider","phantom","witch","vex","skeleton"})
+        {
+            CHECK(!filterHostile(id,false,true,options)); // pre-spawn identifier
+            CHECK(!filterHostile(id,true,true,options));  // spawned monster and delayed recheck
+        }
+        CHECK(filterHostile("other:zombie_villager",true,true,options));
+        for (auto id:{"minecraft:creeper","spider","phantom","witch","vex","skeleton"})
             CHECK(filterHostile(id,false,true,options) && !filterHostile(id,true,false,options));
         CHECK(filterHostile("mod:hostile",true,true,options) && !filterHostile("minecraft:cow",false,true,options));
         options.overworldHostileFilter=false;

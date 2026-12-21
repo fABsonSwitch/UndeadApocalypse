@@ -1,6 +1,6 @@
 # Core gameplay comparison
 
-See [dev.22 changes and evidence](REGRESSION.md) for the current implementation and outstanding game checks.
+See [dev.23 changes and evidence](REGRESSION.md) for the current implementation and outstanding game checks.
 
 The baseline is the [Dev.8 source](https://github.com/fABsonSwitch/UndeadApocalypse/commit/4ff0a8c943e50381dc4dbf6df287606cd2751e47). Dev.13 was a7f0f47. No gameplay has been run for this revision. [TESTING.md](TESTING.md) contains the acceptance checklist. [JAVA_FIELDS.md](JAVA_FIELDS.md) inventories reference fields, including ones outside this port.
 
@@ -11,7 +11,7 @@ The baseline is the [Dev.8 source](https://github.com/fABsonSwitch/UndeadApocaly
 - Kept Day 10, ten-day intervals, the configured wave count, independent day/night random windows and explicit wool stealth from the project request. These are project choices. The stock Java difficulty table differs. Permanent dynamic speed scaling retains its Java default off and zero gain. When enabled with positive gain it applies to newly spawned members, without retroactive reapplication or extra rewards on time rewind.
 - Dev.8 already had the alternating contact check, horde announcement and scream. The later change gating obstacle jumps behind breach options was reversed. Managed horde members may pursue their assigned owner within range. Ordinary target assignments require visibility with blindness on. Dev.13 switched the injury effect between multiple sizes and opacity levels. The current mark has a fixed footprint with a smaller version on narrow surfaces.
 
-## Dev.22 adaptations
+## Dev.23 adaptations
 
 [The latest regression notes](REGRESSION.md) describe the daytime minimum, audio and blood investigation changes, and a wall charge for a blocked demolition zombie. The eight-block arming distance and placement at a wall are adaptations. The direct throw still requires clear sight and squared distance above 5 and below 18. Hand mining applies to eligible non-demolition horde members starting on Day 30 by default. The start day is adjustable. Turning off Horde Block Breaking keeps it disabled.
 

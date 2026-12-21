@@ -1,9 +1,10 @@
-# Dev.22 regression checks
+# Dev.23 regression checks
 
 In dev.21, the player confirmed daytime spawning, blood and gunfire investigation, and hand mining. TNT failed at the wall and skins did not animate together.
 
 | Area | Change and check |
 | --- | --- |
+| Zombie villagers | Both Bedrock IDs pass the Overworld filter at spawn and on recheck. Their biome and job data select Tissou clothing. The audio pack assigns three calls, two hurt clips, two death clips and five footsteps to each ID. Check the vanilla switch removes the event mapping too. |
 | Motion | Build only the four undead families from Better Mob Animations. Check all 41 clips, six controllers, aliases, bone names, item parents and atlas bounds. Switch the generated resources to vanilla and back, including both zombie villager definitions. An equipped external pack can still supply its own appearance in vanilla mode. |
 | TNT | The dev.21 log reported a missing ExplodeComponent. Native primed TNT now has a separate path when terrain and world rules allow it. Check the targeted wall after the fuse. A primed count alone cannot tell whether the wall broke. |
 | Mining | The default start is Day 30. Check the boundary on Days 29 and 30. Turning off Horde Block Breaking still prevents hand mining on subsequent days. |
@@ -16,7 +17,7 @@ The dev.20 test log showed Bedrock sending three enabled game rules while the mo
 | Area | Change and check |
 | --- | --- |
 | Spawns | The mod's independent spawning switch defaults on. The first encounter starts with credit, then nearby shortages and normal rolls apply. Peaceful, configuration, eligible Overworld players, loaded terrain and caps remain required. The spawn status distinguishes ordinary, forced and rejected attempts. |
-| Overworld filter | Reject new hostile spawns except zombies, drowned, husks, frostbite, illagers and ravagers. The filter leaves other dimensions and existing mobs alone. The explicit allowlist excludes zombie villagers. Custom hostiles must use Bedrock's Monster category to be detected. |
+| Overworld filter | Allow zombies, zombie villagers, drowned, husks, frostbite, illagers and ravagers in the current build. The filter leaves other dimensions and existing mobs alone. Custom hostiles must use Bedrock's Monster category to be detected. |
 | Calendar | A separate draw starts at tick 1,000 each day, including Day 0. Default probability grows from 15% to 30% over 100 days. Non-scheduled nights get another draw. Scheduled nights start on Day 10 by default. A manual event reserves its current window. |
 | Damage | Read named Boolean entries from the host. Unknown rules block damage. Mob griefing gates mining and terrain damage. TNT explosions must be enabled to prime charges. A stalled miner keeps checking its obstruction. Hand mining uses tier 1 by default, so test dirt before stone. |
 | Investigation | Gunfire and blood take precedence over low-priority sounds. Stalled paths try shorter lateral goals. Movement counts once after gaining a block on the remembered location. Arrivals count within squared distance 2. Seeing the player can supersede a cue. |

@@ -79,7 +79,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
             data=pack.read(path)
             if path=='manifest.json':
                 header=json.loads(data)
-                header['header']['version']=header['modules'][0]['version']=[2,7,4]
+                header['header']['version']=header['modules'][0]['version']=[2,7,5]
                 header['header'].update(name='UndeadApocalypse Tissou (bundled)',uuid='8c72a1a5-2f5c-4107-8e08-9d862443a351')
                 header['modules'][0]['uuid']='2cdc95da-ee42-4146-9d04-506b2d86b57a'
                 data=dump(header)
@@ -118,6 +118,14 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         z.writestr(effects+'sounds/sound_definitions.json',dump(dict(format_version='1.14.0',sound_definitions={'ua.horde':event})))
         z.writestr('library/audio.template',dump(definitions))
         z.writestr(audio+'sounds/sound_definitions.json',dump(definitions))
+        # Keep vanilla voice events and pitch. Only zombie villagers need their
+        # own footstep event instead of sharing the ordinary zombie's five clips.
+        villager=dict(volume=1.0,pitch=[.8,1.2],events=dict(
+            ambient='mob.zombie_villager.say',hurt='mob.zombie_villager.hurt',
+            death='mob.zombie_villager.death',
+            step=dict(pitch=1.0,volume=.45,sound='ua.tzp.mob.zombie_villager.step')))
+        z.writestr(audio+'sounds.json',dump(dict(entity_sounds=dict(entities={
+            key:villager for key in ('zombie_villager','zombie_villager_v2')}))))
     z.writestr('library/files.json',dump({f.filename:f.file_size for f in z.infolist()
         if f.filename.startswith(('library/',visual+'textures/ua_tzp/',visual+'models/',visual+'animations/',visual+'animation_controllers/',visual+'render_controllers/',audio+'sounds/ua/'))}))
 with ZipFile(out) as z:

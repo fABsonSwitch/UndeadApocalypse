@@ -33,7 +33,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='independentSpawning':
         opt.update(label='Spawn independently of doMobSpawning',description='Allow mod encounters and hordes without editing the world rule. Peaceful and population caps still apply.')
     if key=='overworldHostileFilter':
-        opt.update(label='Overworld hostile filter',description='Only zombies, husks, drowned, frostbite, illagers and ravagers may spawn as hostiles. Leaves existing mobs and other dimensions alone.')
+        opt.update(label='Overworld hostile filter',description='Only zombies, zombie villagers, husks, drowned, frostbite, illagers and ravagers may spawn as hostiles. Leaves existing mobs and other dimensions alone.')
     if key=='firstDay':
         opt.update(label='First scheduled Undead Night',description='Random hordes roll separately starting on Day 0.')
     if key=='daytimeLocalMinimum':
