@@ -44,7 +44,6 @@ jobs:
           path: |
             ${{ steps.build.outputs.archive }}
             ${{ steps.build.outputs.archive }}.sha256
-            dist/*.mcpack*
     outputs:
       version: ${{ steps.build.outputs.version }}
   prerelease:
@@ -63,4 +62,4 @@ jobs:
           VERSION: ${{ needs.native.outputs.version }}
         run: |
           sha256sum -c *.sha256
-          gh release create "$VERSION" *.zip *.mcpack *.sha256 --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Development client 1.26.60.5 / LeviLamina 26.60.14. Bundled Tissou 2.7 textures and audio. The standalone mcpack is for separate diagnostics. See TISSOU.md in the ZIP. Visual, gameplay and multiplayer acceptance pending."
+          gh release create "$VERSION" *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --title "$VERSION" --notes "Development client 1.26.60.5 / LeviLamina 26.60.14. Bundled Tissou 2.7 textures and audio. Internal pack priority and ModMenuBE skin and voice switch. No companion download needed. See TISSOU.md in the ZIP. Visual, gameplay and multiplayer acceptance pending."

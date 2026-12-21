@@ -36,6 +36,17 @@ int main(int argc, char **argv)
         auto manifest=root/"resource_packs/ua_visuals/manifest.json";
         writeFile(manifest,Json::object());
         auto registry=readFile(src/"registry.json");
+        auto target=readFile(src/"zombie.template").at("minecraft:client_entity").at("description");
+        auto other=target;
+        other["geometry"]["default"]="geometry.unknown";
+        CHECK(!adoptMotion(target,other));
+        other["geometry"]["default"]="geometry.zombie.v1.8";
+        other["scripts"]["initialize"]=Json::array({"v.motion = 1;"});
+        other["scripts"]["pre_animation"]=Json::array();
+        other["animations"]["walk"]="animation.custom.walk";
+        CHECK(adoptMotion(target,other));
+        CHECK(target["animations"]["walk"]=="animation.custom.walk" && target["scripts"]["initialize"].size()==3);
+        CHECK(target["geometry"]["default"]=="geometry.ua_tzp.zombie.default");
         Skins skins;
         skins.load(registry,true);
         validateAssets(src.parent_path());
@@ -212,6 +223,9 @@ int main(int argc, char **argv)
     CHECK(prepareResources(root,c));
     CHECK(readFile(audio)["sound_definitions"].size()==1 && readFile(audio)["sound_definitions"].contains("ua.horde"));
     c.tissouAudio=true;
+    CHECK(prepareResources(root,c) && readFile(audio)["sound_definitions"].size()==1);
+    c.vanillaSkins=false;
+    c.animation=AnimationMode::TextureOnly;
     c.volumePercent=50;
     c.ambientPercent=50;
     CHECK(prepareResources(root,c) && readFile(audio)["sound_definitions"]["mob.zombie.say"]["sounds"][0]["volume"]==.25);

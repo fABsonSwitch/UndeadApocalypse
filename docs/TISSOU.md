@@ -1,6 +1,14 @@
 # Tissou 2.7 visual test guide
 
-**Prerelease for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. The separate **UndeadApocalypse — Tissou Visual Parity** mcpack is for an isolated comparison without the mod. Never run both copies together. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
+**Prerelease for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. The repository's **UndeadApocalypse — Tissou Visual Parity** mcpack is for developer comparisons in isolation. Never run both copies together. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
+
+## Internal pack update from dev.16
+
+The mod marks its resource manifests hidden and promotes its own entries in the merged client stack. The **Use Vanilla Skins & Sounds** switch defaults off. Turning it on removes the Tissou visuals and voice packs from the next client stack while retaining blood and the personal horde warning. Other active packs can supply their own skins or sounds in vanilla mode. Remove the temporary priority workaround and Day Guard from the test world's active packs if previously enabled. No world settings are modified by this release.
+
+Use **/undead assets status** after rejoining. The expected merged value is 7 with visuals and voices, 5 with voices muted and 4 in vanilla mode. Unknown or -1 means the hook has not observed that stack. These numbers do not verify rendering. If cached, restart Minecraft. Internal files remain accessible on disk. Menu visibility, priority, switching and every third-party combination require game testing.
+
+Automatic mode checks active client definitions at standard paths for compatible animation scripts and recognizes the supplied Actions & Stuff UUID for the personal bridge. It leaves global animations and player resources untouched. Smooth Moves, Prizma and other packs using different rigs, obfuscated paths or custom controllers can fall back to standard motions. No frostbite override is included. Audio comes from the source's matching events. It contains no distinct drowned recordings.
 
 ## First five minutes
 
@@ -65,7 +73,7 @@ White uses zombie 10, gold uses 272, single uses 8, none uses 539 and armless us
 
 ## Settings and recovery
 
-All appearance and pack audio switches require a full restart. Enable Tissou Textures is on by default. Use Vanilla Skins overrides it. Existing saved settings take precedence. Husk, drowned and zombie villager switches work independently. Original emissive masks and Missing Limbs default on. Visual Logging adds rate-limited diagnostic output. Keep Publish Skin Id on for native selection. Modes 0, 1 and 2 use the same complete standard renderer. Mode 3 uses the local bridge if present, otherwise standard. Mode 4 only replaces one static adult texture each for zombie, husk and drowned. Use Vanilla Skins to bypass visual changes while retaining gameplay, audio and blood.
+The main vanilla switch takes effect on resource stack rebuild. Restart after changing individual presentation settings. Enable Tissou Textures is on by default. Use Vanilla Skins overrides it. Existing saved settings take precedence. Husk, drowned and zombie villager switches work independently. Original emissive masks and Missing Limbs default on. Visual Logging adds rate-limited diagnostic output. Keep Publish Skin Id on for native selection. Mode 0 checks for compatible active animation packs. Modes 1 and 2 use the standard renderer. Mode 3 uses the local bridge if present, otherwise standard. Mode 4 only replaces one static adult texture each for zombie, husk and drowned. Use Vanilla Skins to bypass visual changes while retaining gameplay, audio and blood.
 
 For missing skins check version, pack status, priority and the content log before changing worlds. Restart after changing settings. If the game cannot start, close Minecraft, move the new folder outside mods and restore the previous complete folder. Keep the original backup until load, join and save checks pass.
 

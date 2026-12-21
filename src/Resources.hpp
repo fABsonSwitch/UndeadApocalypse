@@ -86,7 +86,36 @@ inline void validateAssets(fs::path const &root)
             throw std::runtime_error("Missing or wrong size: "+path);
     }
 }
-inline bool prepareResources(fs::path const &root, Config const &cfg)
+// Adopt stock-rig animation bindings only. Never replace UA geometry, texture
+// aliases, render controllers or mask selection with another pack's renderer.
+inline bool adoptMotion(Json &target,Json const &source)
+{
+    if (!source.is_object() || source.value("identifier","")!=target.at("identifier").get<std::string>() ||
+        !source.contains("scripts") || !source.contains("animations") ||
+        !source.at("animations").is_object() || !source.at("scripts").is_object() ||
+        !source.at("scripts").contains("animate")) return false;
+    if (!source.contains("geometry") || !source.at("geometry").is_object()) return false;
+    auto rig=source.at("geometry").value("default","");
+    if (rig!="geometry.zombie.v1.8" && rig!="geometry.zombie.husk.v1.8" &&
+        rig!="geometry.zombie.drowned.v1.16" && rig!="geometry.zombie.villager_v2") return false;
+    auto scripts=source.at("scripts");
+    for (auto key:{"initialize","pre_animation"})
+    {
+        if (!scripts.contains(key)) scripts[key]=Json::array();
+        if (!scripts.at(key).is_array()) return false;
+        for (auto const &s:target["scripts"][key])
+            if (s.is_string() && s.get<std::string>().find("v.ua_")!=std::string::npos)
+                scripts[key].push_back(s);
+    }
+    scripts["scale"]=target["scripts"]["scale"];
+    scripts["pre_animation"].push_back("v.use_dedicated_baby_armor = false;");
+    target["scripts"]=std::move(scripts);
+    for (auto key:{"animations","sound_effects","particle_effects","animation_controllers"})
+        if (source.contains(key)) target[key]=source.at(key);
+    return true;
+}
+inline bool prepareResources(fs::path const &root, Config const &cfg,
+                             std::array<Json,4> const *motions=nullptr)
 {
     auto library=root/"library";
     auto folder=root/"resource_packs";
@@ -113,6 +142,8 @@ inline bool prepareResources(fs::path const &root, Config const &cfg)
         auto &desc=client.at("minecraft:client_entity").at("description");
         if (desc.at("identifier")!="minecraft:"+name+(f==3?"_v2":""))
             throw std::runtime_error("Unexpected visual client");
+        if (motions && cfg.animation==AnimationMode::Automatic && !(*motions)[f].is_null())
+            adoptMotion(desc,(*motions)[f]);
         if (!cfg.emissive)
         {
             auto &passes=desc.at("render_controllers");
@@ -124,16 +155,16 @@ inline bool prepareResources(fs::path const &root, Config const &cfg)
         if (!cfg.missingLimbs)
             for (auto &line:desc.at("scripts").at("initialize"))
                 if (line=="v.ua_limbs = 1;") line="v.ua_limbs = 0;";
-        writeFile(target,client);
+        if (!fs::exists(target) || readFile(target)!=client) writeFile(target,client);
     }
     activateFile(visuals/"manifest.json",enabled);
     auto sound=readFile(library/"audio.template");
     auto &defs=sound.at("sound_definitions");
-    bool scream=defs.contains("ua.horde");
-    if (!cfg.enabled || (!cfg.tissouAudio && !(scream && cfg.hordeSound))) activateFile(audio,false);
+    bool scream=defs.contains("ua.horde") || fs::is_regular_file(folder/"ua_effects/sounds/ua/horde_scream.ogg");
+    if (!cfg.enabled || ((!cfg.tissouAudio || !enabled) && !(defs.contains("ua.horde") && cfg.hordeSound))) activateFile(audio,false);
     else
     {
-        if (!cfg.tissouAudio) defs=Json{{"ua.horde",defs.at("ua.horde")}};
+        if (!cfg.tissouAudio || !enabled) defs=Json{{"ua.horde",defs.at("ua.horde")}};
         else for (auto &[event,def]:defs.items())
         {
             if (event=="ua.horde") continue;
@@ -141,7 +172,7 @@ inline bool prepareResources(fs::path const &root, Config const &cfg)
                              (event.ends_with(".say") || event.ends_with(".ambient"))?cfg.ambientPercent:100;
             for (auto &row:def.at("sounds")) row["volume"]=cfg.volumePercent*percent/10000.f;
         }
-        writeFile(audio,sound);
+        if (!fs::exists(audio) || readFile(audio)!=sound) writeFile(audio,sound);
     }
     return scream;
 }

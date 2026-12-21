@@ -125,8 +125,9 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
             with ZipFile(args.undead) as jar:
                 scream=jar.read('assets/undeadnights/sounds/horde_scream.ogg')
             assert scream.startswith(b'OggS')
-            definitions['sound_definitions']['ua.horde']={'category':'hostile','sounds':[{'name':'sounds/ua/horde_scream'}]}
-            z.writestr(audio+'sounds/ua/horde_scream.ogg',scream)
+            event={'category':'hostile','sounds':[{'name':'sounds/ua/horde_scream'}]}
+            z.writestr(effects+'sounds/sound_definitions.json',dump(dict(format_version='1.14.0',sound_definitions={'ua.horde':event})))
+            z.writestr(effects+'sounds/ua/horde_scream.ogg',scream)
         z.writestr('library/audio.template',dump(definitions))
         z.writestr(audio+'sounds/sound_definitions.json',dump(definitions))
     z.writestr('library/files.json',dump({f.filename:f.file_size for f in z.infolist()

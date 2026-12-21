@@ -74,7 +74,7 @@ with ZipFile(args.file) as z:
             assert z.read(blood_path)==jar.read('assets/zombieawareness/textures/entities/bloodx64.png')
     if args.undead:
         with ZipFile(args.undead) as jar:
-            assert z.read(audio+'sounds/ua/horde_scream.ogg')==jar.read('assets/undeadnights/sounds/horde_scream.ogg')
+            assert z.read('resource_packs/ua_effects/sounds/ua/horde_scream.ogg')==jar.read('assets/undeadnights/sounds/horde_scream.ogg')
     if args.actions:
         with ZipFile(args.actions) as pack:
             for key,family in [('dup','zombie'),('dse','husk')]:
@@ -95,7 +95,8 @@ with ZipFile(args.file) as z:
             assert z.read('library/'+family+'.template')==ref.read(entity_path(family))
         definitions=read('library/audio.template')
         assert definitions==read(audio+'sounds/sound_definitions.json')
-        assert ('ua.horde' in definitions['sound_definitions'])==private
+        assert 'ua.horde' not in definitions['sound_definitions']
+        if private: assert 'ua.horde' in read('resource_packs/ua_effects/sounds/sound_definitions.json')['sound_definitions']
         definitions['sound_definitions'].pop('ua.horde',None)
         assert definitions==json.loads(ref.read('sounds/sound_definitions.json'))
     if args.source:

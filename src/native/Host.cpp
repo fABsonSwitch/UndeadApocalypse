@@ -76,6 +76,10 @@ namespace undead
 using namespace ll::event;
 using Id = int64_t;
 int observedPacks();
+int mergedPacks();
+int motionIntegration();
+void presentationRoot(fs::path const &);
+void requestPresentation(bool,bool);
 struct SkinArgs { int variant; };
 Point point(Vec3 const &v)
 {
@@ -300,6 +304,10 @@ class Host
             stamp = fs::last_write_time(path);
         }
         cfg = next;
+        startup.vanillaSkins=cfg.vanillaSkins;
+        startup.tissouTextures=cfg.tissouTextures;
+        startup.tissouAudio=cfg.tissouAudio;
+        requestPresentation(visualEnabled(cfg,0),visualEnabled(cfg,0) && cfg.tissouAudio);
         variants = registry(cfg);
         configTime = stamp;
         if (world)
@@ -1331,10 +1339,14 @@ class Host
                 if (name=="errors")
                     return out.success((assetError.empty()?std::string("No startup asset exception"):assetError)+
                         " | SkinId fallback attempts "+std::to_string(skinFailures)+" | check content log for renderer errors");
-                int seen=observedPacks();
+                int seen=mergedPacks();
+                out.success("Base stack mask "+std::to_string(observedPacks())+" | merged "+std::to_string(seen)+
+                    " | requested "+(visualEnabled(cfg,0)?"Tissou":"vanilla")+" | rejoin to refresh");
                 auto present=[seen](int bit) {return seen<0?"unknown":(seen&bit)?"seen":"absent";};
-                bool enhanced=startup.animation==AnimationMode::Actions &&
-                    fs::is_regular_file(mod.getModDir()/"library/zombie.actions.template");
+                int motion=motionIntegration();
+                bool enhanced=motion==2;
+                if (motion<0) out.error("Compatibility scan failed. Restart with standard mode 2.");
+                if (motion==1) out.success("Compatible external animation bindings detected");
                 out.success(std::string("LL client stack | visual ")+present(1)+" | audio "+present(2)+" | blood "+present(4));
                 out.success(std::string("Startup mode ")+(!visualEnabled(startup,0)?"vanilla":enhanced?"Actions bridge":
                     startup.animation==AnimationMode::TextureOnly?"static":"standard")+" | masks "+(startup.emissive?"on":"off")+
@@ -1390,7 +1402,7 @@ class Host
         cmd.overload().text("sound").text("test").execute([this](CommandOrigin const &origin,CommandOutput &out) {
             std::lock_guard lock(gate);
             auto *p=origin.getEntity();
-            if (!active() || !p || !p->isPlayer() || !startup.tissouAudio) return out.error("Player with Tissou audio required");
+            if (!active() || !p || !p->isPlayer() || !visualEnabled(cfg,0) || !startup.tissouAudio) return out.error("Player with Tissou audio required");
             playClip(static_cast<Player &>(*p),"mob.zombie.say",1.f);
             out.success("Requested ambient zombie voice | /undead test sound for the horde warning");
         });
@@ -1976,7 +1988,13 @@ class Host
             try
             {
                 skins.load(readFile(mod.getModDir()/"library/registry.json"),cfg.missingLimbs);
-                privateAssets=prepareResources(mod.getModDir(),cfg);
+                auto staged=cfg;
+                // Both choices stay available when Minecraft rebuilds the stack.
+                staged.vanillaSkins=false;
+                staged.tissouTextures=true;
+                staged.tissouAudio=true;
+                privateAssets=prepareResources(mod.getModDir(),staged);
+                presentationRoot(mod.getModDir());
             }
             catch (std::exception const &ex)
             {

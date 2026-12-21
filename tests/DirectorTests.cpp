@@ -1,4 +1,5 @@
 #include "Awareness.hpp"
+#include "Priority.hpp"
 #include <chrono>
 #include <iostream>
 using namespace undead;
@@ -13,6 +14,17 @@ using namespace undead;
     } while (false)
 int main()
 {
+    for (bool front:{true,false})
+        for (int mode=0;mode<4;++mode)
+        {
+            std::vector<int> stack{10,1,11,2,12,4,1,13};
+            auto k=[](int n){return n<10?n:0;};
+            CHECK(prioritize(stack,k,[](int &a,int &b){std::swap(a,b);},mode&1,mode&2,front)==(mode|4));
+            auto expected=std::vector<int>{10,11,12,13};
+            for (int bit:{4,2,1})
+                if (bit&(mode|4)) expected.insert(front?expected.begin():expected.end(),bit);
+            CHECK(stack==expected);
+        }
     Config c;
     for (auto type : {"minecraft:zombie","minecraft:husk","minecraft:drowned","minecraft:frostbite"})
     {

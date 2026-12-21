@@ -23,7 +23,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='emissiveEyes':
         opt.update(label='Original emissive masks',description='Requires restart. Uses only the supplied glowing pixels.')
     if key=='vanillaSkins':
-        opt.update(label='Use Vanilla Skins',description='Restart the game. Leaves mob textures and animations to Minecraft and your active packs. Audio and blood stay independent.')
+        opt.update(label='Use Vanilla Skins & Sounds',description='Turns off all Tissou skins and voices together. Rejoin to rebuild resources. Restart if cached. Horde warnings and blood stay enabled.')
     if key=='hordeSound':
         opt.update(description='Play the local Undead Nights scream independently of Tissou voices. Restart after enabling.')
     if key=='hordeVolumePercent':
@@ -45,7 +45,7 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Automatic (Tissou)','Undead Apocalypse','Vanilla motions + Tissou','Actions & Stuff 1.13 (local)','Texture only'])],
-            description='Modes 0-2 use the full library and Bedrock motions. Mode 3 needs the personal bridge and original pack. Mode 4 only replaces static textures.')
+            description='Automatic checks for compatible motion bindings. Modes 1 and 2 use Bedrock motions. Mode 3 needs the personal bridge and original pack. Mode 4 only replaces static textures.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':
