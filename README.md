@@ -3,6 +3,7 @@
 Native Windows x64 development build for the LeviLamina 26.60.14 Bedrock 1.26.60.5 client and integrated server. The native DLL builds locally. Game and multiplayer verification are pending.
 
 - [Development downloads](https://github.com/fABsonSwitch/UndeadApocalypse/releases) — use the highest dev number with a successful native run.
+- [Tissou library, renderer diagnostics and test commands](docs/TISSOU.md)
 - [Installation and operator commands](docs/INSTALL.md)
 - [Installation and test protocol](docs/TESTING.md)
 - [Parity, limitations and benchmark](docs/PARITY.md)
@@ -13,6 +14,8 @@ Native Windows x64 development build for the LeviLamina 26.60.14 Bedrock 1.26.60
 Use a short checkout path, PowerShell 7.3+, Visual Studio C++ tools, Windows SDK, LLVM 22 including llvm-lib, xmake 3.1.3, Python 3 and CMake. Long xmake package directories may exceed Windows path limits. Use a short XMAKE_GLOBALDIR and XMAKE_PKG_CACHEDIR.
 
 ```powershell
+python -m pip install Pillow
+python tools/check_tissou.py
 cmake -S . -B build-tests
 cmake --build build-tests --config Release
 ctest --test-dir build-tests -C Release --output-on-failure
@@ -27,14 +30,14 @@ Set CMake UA_JSON_INCLUDE to the directory containing nlohmann/json.hpp 3.12.0 f
 Install Pillow for reading UV and mask coverage. Run from the repository root after building. The personal ZIP is self-contained apart from the installed loader and optional mods. Do not upload local/ or private archives.
 
 ```powershell
-python tools/import_tzp.py 'C:/references/TZP_1.20.1_2.7.zip'
+python tools/check_tissou.py --source 'C:/references/TZP_1.20.1_2.7.zip'
 $un='C:/references/UndeadNights-3.0.0-Fabric-mc26.4.jar'
 $za='C:/references/zombieawareness-neoforge-1.21.0-1.13.2.jar'
 python tools/package.py --private --undead $un --awareness $za
 python tools/check_package.py local/UndeadApocalypse-v0.1.0-dev.local-personal-windows-x64.zip --undead $un --awareness $za --source 'C:/references/TZP_1.20.1_2.7.zip'
 ```
 
-Use Vanilla Skins defaults to on. Custom skins are deferred. The importer preserves source PNGs and OGG data. Only original geometry, animation code and metadata generation are versioned. The asset-free build will not activate the private presentation options. Use Python tools/audit.py with the reference directory and JDK 27 javap on PATH to regenerate the field inventory.
+The public ZIP includes Tissou's textures and voices with permission supplied by the project owner. Keep Use Vanilla Skins off for the complete visual library. See [the visual guide](docs/TISSOU.md) for regeneration, diagnostic commands and release limitations. For the personal animation bridge, pass the same local Actions & Stuff 1.13 archive with --actions to both package tools. Use Python tools/audit.py with the reference directory and JDK 27 javap on PATH to regenerate the field inventory.
 
 ## Changes since 16c5f13
 

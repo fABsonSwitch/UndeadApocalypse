@@ -17,7 +17,11 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if limits:
         opt.update(min=int(limits[0]), max=int(limits[1]), step=1)
     if section in ('Appearance','Audio') and key!='publishSkinId':
-        opt['description']='Requires a game restart and locally imported Tissou assets.'
+        opt['description']='Requires a game restart.'
+    if key=='tissouTextures':
+        opt.update(label='Enable Tissou textures',description='Requires restart. Use Vanilla Skins overrides this switch.')
+    if key=='emissiveEyes':
+        opt.update(label='Original emissive masks',description='Requires restart. Uses only the supplied glowing pixels.')
     if key=='vanillaSkins':
         opt.update(label='Use Vanilla Skins',description='Restart the game. Leaves mob textures and animations to Minecraft and your active packs. Audio and blood stay independent.')
     if key=='hordeSound':
@@ -41,11 +45,11 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Automatic (Tissou)','Undead Apocalypse','Vanilla motions + Tissou','Actions & Stuff 1.13 (local)','Texture only'])],
-            description='Automatic uses compact Tissou variants. Texture only preserves the active renderer. Actions requires the local template and active original pack.')
+            description='Modes 0-2 use the full library and Bedrock motions. Mode 3 needs the personal bridge and original pack. Mode 4 only replaces static textures.')
     if key in ('breakDoors','breakGlass'):
         opt['description']='Permanently destroys eligible blocks during hordes. No land-claim integration.'
     if key=='publishSkinId':
-        opt['description']='Host publishes a stable skin number if the zombie supports it. Required by private visual modes.'
+        opt['description']='Host publishes a stable skin number if the zombie supports it. Restart to change. Without it appearances are client-local.'
     if key=='daylightBurning':
         opt['description']='When off, tracked vanilla zombies lose their daylight ignition component.'
     groups.setdefault(section, []).append(opt)

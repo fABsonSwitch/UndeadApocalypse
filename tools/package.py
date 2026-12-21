@@ -6,6 +6,9 @@ import hashlib
 import os
 import subprocess
 from zipfile import ZipFile,ZIP_DEFLATED
+from tissou import FAMILIES,PACK,ROOT,entity_path,pixels,png,dump
+from PIL import Image
+import shutil
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--private',action='store_true',help='Include locally staged skins and voices for personal use only')
@@ -41,7 +44,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     for path in ('manifest.json',manifest['entry']):
         z.write(src/path,path)
     z.write('icon.png','icon.png')
-    for pack in (['ua_effects','ua_visuals','ua_audio'] if private else ['ua_effects']):
+    for pack in ['ua_effects','ua_audio']:
         z.write('icon.png',f'resource_packs/{pack}/pack_icon.png')
     z.write(menu/'modmenu.json','modmenu.json')
     # The DLL creates defaults on first load. Never replace an existing user's settings.
@@ -67,48 +70,71 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     effect['description']['identifier']='ua:blood_small'
     effect['components']['minecraft:particle_appearance_billboard']['size']=[.48,.48]
     z.writestr(effects+'particles/blood_small.json',json.dumps(particle))
-    if private:
-        stage=Path('local/tzp')
-        visual=Path('local/visuals')
-        from visuals import generate
-        generate(stage,visual)
-        # Standard Bedrock texture path for packs retaining vanilla zombie geometry.
-        assert (visual/'textures/entity/zombie/zombie.png').is_file()
-        z.write(visual/'entity/zombie.entity.json','library/bundled.template')
-        z.write(visual/'vanilla.template','library/vanilla.template')
-        for mob in ('zombie','husk','drowned'):
-            name=mob+'.compact.template'
-            z.write(visual/name,'library/'+name)
-        if args.actions:
-            with ZipFile(args.actions) as pack:
-                original=json.loads(pack.read('entity/dup.json'))['minecraft:client_entity']['description']
-            assert original['identifier']=='minecraft:zombie'
-            client=json.loads((visual/'vanilla.template').read_bytes())
-            spec=client['minecraft:client_entity']['description']
-            for key in ('animations','scripts','sound_effects','particle_effects'):
-                spec[key]=original[key]
-            spec['geometry']=original['geometry']
-            for key in ('materials','textures'):
-                spec[key]={**original[key],**spec[key]}
-            z.writestr('library/actions.template',json.dumps(client))
-        audio=stage/'TissouAudio'
-        definitions=json.loads((audio/'sounds/sound_definitions.json').read_bytes())
-        with ZipFile(args.undead) as jar:
-            scream=jar.read('assets/undeadnights/sounds/horde_scream.ogg')
-        assert scream.startswith(b'OggS')
-        definitions['sound_definitions']['ua.horde']={'category':'hostile','sounds':[{'name':'sounds/ua/horde_scream'}]}
-        z.writestr('library/audio.template',json.dumps(definitions))
-        z.writestr('resource_packs/ua_audio/sounds/ua/horde_scream.ogg',scream)
-        for folder,pack in [(audio,'ua_audio'),(visual,'ua_visuals')]:
-            for file in sorted(folder.rglob('*')):
-                name=file.relative_to(folder).as_posix()
-                if file.is_file() and file.suffix in ('.ogg','.json','.png') and name!='entity/zombie.entity.json':
-                    if name=='sounds/sound_definitions.json':
-                        z.writestr('resource_packs/'+pack+'/'+name,json.dumps(definitions))
+    for doc in ('TISSOU.md','TISSOU-CREDITS.txt'):
+        z.write('docs/'+doc,doc)
+    for doc in ('audit.zip','registry.json','summary.json'):
+        z.write(ROOT/doc,'library/'+doc)
+    visual='resource_packs/ua_visuals/'
+    audio='resource_packs/ua_audio/'
+    with ZipFile(PACK) as pack:
+        for path in pack.namelist():
+            if path in ('sounds/sound_definitions.json','CREDITS.txt'):
+                continue
+            data=pack.read(path)
+            if path=='manifest.json':
+                header=json.loads(data)
+                header['header'].update(name='UndeadApocalypse Tissou (bundled)',uuid='8c72a1a5-2f5c-4107-8e08-9d862443a351')
+                header['modules'][0]['uuid']='2cdc95da-ee42-4146-9d04-506b2d86b57a'
+                data=dump(header)
+            z.writestr((audio if path.startswith('sounds/') else visual)+path,data)
+        header['header'].update(name='UndeadApocalypse Voices',uuid='0bd820eb-b1fd-4399-b5ac-efabbe79a9c3')
+        header['modules'][0]['uuid']='d66f294e-1c33-4bdb-9300-ab0079330864'
+        z.writestr(audio+'manifest.json',dump(header))
+        for family in FAMILIES:
+            data=pack.read(entity_path(family))
+            z.writestr('library/'+family+'.template',data)
+            if family=='zombie_villager':
+                continue
+            texture=json.loads(data)['minecraft:client_entity']['description']['textures']['default']
+            im=pixels(pack.read(texture+'.png'))
+            if family=='drowned':
+                # Static vanilla drowned swaps arms/legs and mirrors left limbs.
+                src=im
+                im=Image.new('RGBA',src.size)
+                im.paste(src.crop((0,0,64,16)))
+                im.paste(src.crop((16,16,40,48)),(16,16))
+                for x,y,u,v,mirror in [(40,16,0,16,False),(32,48,40,16,True),(0,16,16,48,False),
+                    (16,48,32,48,True),(40,32,48,48,False),(48,48,40,32,True),(0,32,0,48,False),(0,48,0,32,True)]:
+                    tile=src.crop((x,y,x+16,y+16))
+                    if mirror:
+                        for a,b,c in [(0,8,4),(4,4,4),(8,0,4),(12,12,4)]:
+                            im.paste(tile.crop((a,4,a+c,16)).transpose(Image.Transpose.FLIP_LEFT_RIGHT),(u+b,v+4))
+                        for a in [4,8]:
+                            im.paste(tile.crop((a,0,a+4,4)).transpose(Image.Transpose.FLIP_LEFT_RIGHT),(u+a,v))
                     else:
-                        if pack=='ua_visuals' and name=='manifest.json':
-                            name+='.off'
-                        z.write(file,'resource_packs/'+pack+'/'+name)
+                        im.paste(tile,(u,v))
+            else:
+                im=im.crop((0,0,im.width,im.height//2))
+            z.writestr(visual+'textures/entity/zombie/'+family+'.png.off',png(im))
+        definitions=json.loads(pack.read('sounds/sound_definitions.json'))
+        if private:
+            if args.actions:
+                from bridge import bridge
+                with ZipFile(args.actions) as personal:
+                    bridge(personal,pack,z)
+            with ZipFile(args.undead) as jar:
+                scream=jar.read('assets/undeadnights/sounds/horde_scream.ogg')
+            assert scream.startswith(b'OggS')
+            definitions['sound_definitions']['ua.horde']={'category':'hostile','sounds':[{'name':'sounds/ua/horde_scream'}]}
+            z.writestr(audio+'sounds/ua/horde_scream.ogg',scream)
+        z.writestr('library/audio.template',dump(definitions))
+        z.writestr(audio+'sounds/sound_definitions.json',dump(definitions))
+    z.writestr('library/files.json',dump({f.filename:f.file_size for f in z.infolist()
+        if f.filename.startswith(('library/',visual+'textures/ua_tzp/',visual+'models/',visual+'render_controllers/',audio+'sounds/ua/'))}))
+if not private:
+    standalone=out.parent/f'UndeadApocalypse-Tissou-{version}.mcpack'
+    shutil.copyfile(PACK,standalone)
+    standalone.with_suffix('.mcpack.sha256').write_text(hashlib.sha256(standalone.read_bytes()).hexdigest()+'  '+standalone.name+'\n')
 with ZipFile(out) as z:
     assert z.testzip() is None
 out.with_suffix('.zip.sha256').write_text(hashlib.sha256(out.read_bytes()).hexdigest()+'  '+out.name+'\n')

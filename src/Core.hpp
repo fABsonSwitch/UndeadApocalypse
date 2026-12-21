@@ -26,7 +26,7 @@ struct Config
 #include "Settings.def"
 #undef FLAG
 #undef NUMBER
-    bool emissive = true, preserveEyeColors = true, missingLimbs = true;
+    bool emissive = true, preserveEyeColors = true;
     AnimationMode animation = AnimationMode::Automatic;
 };
 struct HordeState
@@ -59,7 +59,11 @@ inline uint32_t appearanceIndex(uint64_t persistentSeed, uint32_t count)
 {
     if (!count)
         throw std::invalid_argument("empty appearance catalog");
-    return static_cast<uint32_t>(mix(persistentSeed) % count);
+    // Reject the incomplete interval before reducing to a slot.
+    const uint64_t threshold = (uint64_t{0} - count) % count;
+    auto value = mix(persistentSeed);
+    while (value < threshold) value = mix(++persistentSeed);
+    return static_cast<uint32_t>(value % count);
 }
 // Freeze v1 assignment independently of future additions to the asset catalog.
 inline int appearanceSlot(int64_t actorId)

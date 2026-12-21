@@ -1,0 +1,111 @@
+{
+  "entries": 3969,
+  "files": 3949,
+  "variants": {
+    "zombie": {
+      "slots": 1634,
+      "unique": 1591,
+      "masks": 1633,
+      "flags": {
+        "emissive": 1616,
+        "single": 199,
+        "white": 221,
+        "yellow": 7,
+        "armless": 8,
+        "none": 18
+      }
+    },
+    "husk": {
+      "slots": 101,
+      "unique": 100,
+      "masks": 101,
+      "flags": {
+        "emissive": 92,
+        "none": 9,
+        "single": 4
+      }
+    },
+    "drowned": {
+      "slots": 51,
+      "unique": 50,
+      "masks": 30,
+      "flags": {
+        "none": 21,
+        "emissive": 30,
+        "white": 20,
+        "single": 2
+      }
+    },
+    "zombie_villager": {
+      "slots": 1,
+      "unique": 1,
+      "masks": 0,
+      "flags": {
+        "none": 1
+      }
+    }
+  },
+  "audio": 350,
+  "events": {
+    "mob.zombie.say": 195,
+    "mob.zombie.hurt": 99,
+    "mob.zombie.death": 10,
+    "mob.husk.death": 2,
+    "mob.husk.hurt": 2,
+    "mob.husk.ambient": 3,
+    "mob.husk.step": 5,
+    "mob.zombie.remedy": 1,
+    "mob.zombie.step": 5,
+    "mob.zombie.unfect": 1,
+    "mob.zombie.wood": 4,
+    "mob.zombie.woodbreak": 1,
+    "mob.zombie_villager.death": 2,
+    "mob.zombie_villager.hurt": 2,
+    "mob.zombie_villager.say": 3,
+    "ua.tzp.mob.husk.wood": 4,
+    "ua.tzp.mob.husk.woodbreak": 1,
+    "ua.tzp.mob.zombie.infect": 1,
+    "ua.tzp.mob.zombie.metal": 3,
+    "ua.tzp.mob.zombie.zombiedeath": 1,
+    "ua.tzp.mob.zombie_villager.step": 5
+  },
+  "missingSounds": [
+    "moreZsounds/say130",
+    "moreZsounds/say131",
+    "moreZsounds/say138",
+    "moreZsounds/say143",
+    "moreZsounds/say144",
+    "moreZsounds/say145"
+  ],
+  "status": {
+    "directory": 20,
+    "source rules": 1,
+    "skin": 1786,
+    "mask": 1764,
+    "outer": 2,
+    "source metadata": 8,
+    "event": 335,
+    "manual audio": 15,
+    "ignored invalid metadata": 1,
+    "unsupported": 1,
+    "living villager excluded": 7,
+    "unpaired mask": 1,
+    "villager": 27,
+    "original pack icon, UA branding used": 1
+  },
+  "unusual": [
+    "assets/minecraft/optifine/random/entity/zombie/zombie48 (2).png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie658_e_e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie841-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie842-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie843-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie844-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie845-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie846-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie847-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie848-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie849-e.png",
+    "assets/minecraft/optifine/random/entity/zombie/zombie850-e.png",
+    "assets/minecraft/textures/entity/zombie/_e.png"
+  ]
+}

@@ -3,5 +3,6 @@
 /bin/
 /dist/
 /local/
+/ua-tests/
 __pycache__/
 *.pyc

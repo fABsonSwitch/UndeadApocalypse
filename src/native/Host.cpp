@@ -4,6 +4,7 @@
 #include "Resources.hpp"
 #include "Storage.hpp"
 #include <deque>
+#include <charconv>
 #include <chrono>
 #include <mc/network/packet/SpawnParticleEffectPacket.h>
 #include <mc/network/packet/PlaySoundPacket.h>
@@ -74,6 +75,8 @@ namespace undead
 {
 using namespace ll::event;
 using Id = int64_t;
+int observedPacks();
+struct SkinArgs { int variant; };
 Point point(Vec3 const &v)
 {
     return {v.x, v.y, v.z};
@@ -159,10 +162,6 @@ struct Brain
     uint64_t since = 0;
     Id breakingTarget = -1;
     std::string material;
-    bool profiled = false;
-    unsigned skinAttempts = 0;
-    uint64_t retrySkin = 0;
-    bool swinging = false;
 };
 struct Stain
 {
@@ -248,6 +247,10 @@ class Host
     Config cfg;
     bool failed = false;
     bool privateAssets = false;
+    Skins skins;
+    Config startup;
+    std::string assetError;
+    unsigned skinFailures=0;
     fs::file_time_type configTime{};
     std::vector<Variant> variants;
     // Spawn callbacks can run recursively during a server tick. Leave-game
@@ -312,8 +315,6 @@ class Host
             if (!cfg.enabled) world->traces.clear();
             for (auto &[id, b] : world->brains)
             {
-                b.profiled = false;
-                b.skinAttempts = 0;
                 if (!b.pursuing && b.memory.cause != Cause::Group) b.memory = {};
                 b.retry = 0;
                 b.lastInvestigation.reset();
@@ -537,11 +538,15 @@ class Host
     void scream(Player &viewer)
     {
         if (!privateAssets || !cfg.hordeSound) return;
+        playClip(viewer,"ua.horde",screamVolume(cfg));
+    }
+    static void playClip(Player &viewer,std::string const &name,float volume)
+    {
         auto center = viewer.getFeetPos();
         PlaySoundPacket packet;
-        packet.mName = "ua.horde";
+        packet.mName = name;
         packet.mPos = BlockPos{int(std::floor(center.x * 8)), int(std::floor(center.y * 8)), int(std::floor(center.z * 8))};
-        packet.mVolume = screamVolume(cfg);
+        packet.mVolume = volume;
         packet.mPitch = 1.f;
         packet.mLoopCount = 0;
         packet.mBypassListenerRangeCheck = true;
@@ -749,6 +754,7 @@ class Host
             if (!mob)
                 return false;
             auto key = uid(*mob);
+            assignSkin(*mob);
             if (!mob->isAlive() || !zombie(*mob) || removeBaby(*mob, cfg))
             {
                 mob->remove();
@@ -1022,8 +1028,6 @@ class Host
             if (!a)
             {
                 stopBreaking(level,it->second);
-                it->second.profiled = false;
-                it->second.skinAttempts = 0;
                 if (!managed || w.tick - w.absent.try_emplace(key, w.tick).first->second > 1200)
                 {
                     w.forget(key);
@@ -1051,30 +1055,6 @@ class Host
                 continue;
             }
             auto &b = it->second;
-            if (privateAssets && !cfg.vanillaSkins && cfg.animation != AnimationMode::TextureOnly && cfg.publishSkinId && !b.profiled && b.skinAttempts < 5 && w.tick >= b.retrySkin)
-            {
-                int slot = appearanceSlot(key);
-                if (publish(*a, ActorDataIDs::SkinId, 0, slot) ||
-                    (cfg.animation != AnimationMode::Automatic && publish(*a, ActorDataIDs::Variant, 0, slot)))
-                {
-                    b.profiled = true;
-                    std::string tag = "ua_skin_v1_" + std::to_string(slot);
-                    if (!a->hasTag(tag))
-                        a->addTag(tag);
-                }
-                else
-                {
-                    b.retrySkin = w.tick + 40;
-                    if (++b.skinAttempts == 5 && cfg.debug)
-                        mod.getLogger().warn("SkinId unavailable for {}", key);
-                }
-            }
-            if (b.swinging &&
-                (cfg.vanillaSkins || !cfg.publishSkinId || !w.state.director.active || !b.obstacle || w.tick > b.retry + cfg.pathDelay))
-            {
-                publish(*a, ActorDataIDs::MarkVariant, 31701, 0);
-                b.swinging = false;
-            }
             daylight(*a, cfg.daylightBurning);
             const bool blind = !managed && cfg.blindOrdinary;
             if (w.tick < b.retry && !b.obstacle && (!b.memory.scent() || w.field.live(b.memory,w.tick))) continue;
@@ -1198,8 +1178,6 @@ class Host
             }
             if (managed && (cfg.jumpObstacles || cfg.hordeBlockBreaking || cfg.breakDoors || cfg.breakGlass || b.obstacle))
                 obstacle(static_cast<Mob &>(*a), b, member->second);
-            if (privateAssets && !cfg.vanillaSkins && cfg.animation != AnimationMode::TextureOnly && cfg.publishSkinId && b.obstacle && !b.swinging)
-                b.swinging = publish(*a, ActorDataIDs::MarkVariant, 0, 31701);
             b.retry = w.tick + (b.obstacle ? 1u : visible ? std::min(5u,cfg.pathDelay) :
                                 std::min(b.failedPaths ? 6u : 12u,cfg.pathDelay));
             // Resume at the next actor next tick, even when the queue length divides the AI budget.
@@ -1207,10 +1185,222 @@ class Host
         }
     }
 
+    static int wireSkin(Actor &actor)
+    {
+        auto &data=actor.mEntityData.get();
+        for (auto const &item:*data.mData->mData->mItemsArray)
+            if (item && item->getId()==static_cast<ushort>(ActorDataIDs::SkinId))
+            {
+                if (auto value=item->getData<int>()) return *value;
+                break;
+            }
+        return -1;
+    }
+    static int savedSkin(Actor &actor)
+    {
+        constexpr std::string_view prefix="ua_tzp2_";
+        for (std::string_view tag:actor.getTags())
+        {
+            if (!tag.starts_with(prefix)) continue;
+            tag.remove_prefix(prefix.size());
+            int value=0;
+            auto end=tag.data()+tag.size();
+            auto result=std::from_chars(tag.data(),end,value);
+            if (result.ec==std::errc{} && result.ptr==end && value>marker(0) && value<marker(4)) return value;
+        }
+        return 0;
+    }
+    bool assignSkin(Actor &actor,int requested=0)
+    {
+        int f=familyOf(actor.getTypeName());
+        if (!assetError.empty() || !visualEnabled(startup,f) || !startup.publishSkinId ||
+            startup.animation==AnimationMode::TextureOnly || actor.isClientSide()) return false;
+        if (f==3) return requested<=1; // profession, skin and biome remain entirely vanilla
+        int current=wireSkin(actor);
+        if (!requested && skins.valid(f,current-marker(f)) && actor.hasTag("ua_tzp2_"+std::to_string(current))) return true;
+        if (current<0 && !requested && actor.hasTag("ua_tzp2_"+std::to_string(marker(f)+skins.choose(f,uid(actor)))))
+            return false;
+        int previous=savedSkin(actor);
+        int slot=previous-marker(f);
+        if (requested) slot=requested;
+        else if (!skins.valid(f,slot)) slot=skins.choose(f,uid(actor));
+        if (!skins.valid(f,slot)) return false;
+        int value=marker(f)+slot;
+        std::string tag="ua_tzp2_"+std::to_string(value);
+        if (previous!=value)
+        {
+            if (!actor.addTag(tag) && !actor.hasTag(tag)) return false;
+            if (previous) actor.removeTag("ua_tzp2_"+std::to_string(previous));
+        }
+        // Only update an existing integer slot whose value is ours or vanilla zero.
+        if ((current==0 || (previous && current==previous)) &&
+            publish(actor,ActorDataIDs::SkinId,current,value)) return true;
+        if (startup.visualLogging && skinFailures<5)
+            mod.getLogger().warn("SkinId unavailable or occupied for {} ({}), using client fallback",uid(actor),current);
+        ++skinFailures;
+        return false;
+    }
+    std::string describeSkin(Actor &actor)
+    {
+        int f=familyOf(actor.getTypeName());
+        if (f<0) return "Unsupported family";
+        if (!visualEnabled(startup,f) || startup.animation==AnimationMode::TextureOnly) return "No variant renderer";
+        if (f==3) return "zombie_villager 1 | vanilla profession and biome";
+        int stored=savedSkin(actor), wire=wireSkin(actor);
+        return std::string(families[f])+" | saved "+(skins.valid(f,stored-marker(f))?std::to_string(stored-marker(f)):"none")+
+            " | SkinId "+(wire<0?"absent":std::to_string(wire))+
+            (stored && stored==wire?" | published, check client":" | client fallback (not synced)");
+    }
+
+    void sample(CommandOrigin const &origin,CommandOutput &out,int f,std::vector<int> const &ids)
+    {
+        auto *player=origin.getEntity();
+        if (!active() || !player || !player->isPlayer() || !overworld(*player)) return out.error("Overworld player required");
+        if (!assetError.empty() || !visualEnabled(startup,f) || !startup.publishSkinId ||
+            startup.animation==AnimationMode::TextureOnly) return out.error("Check /undead assets status and restart after changes");
+        for (int id:ids)
+            if (id && !skins.valid(f,id)) return out.error("Invalid or disabled appearance. Use /undead assets count");
+        auto &region=player->getDimensionBlockSource();
+        auto &level=player->getLevel();
+        auto pos=player->getFeetPos();
+        auto view=player->getViewVector(1.f);
+        auto len=std::sqrt(view.x*view.x+view.z*view.z);
+        if (len<.1f) return out.error("Look toward a flat, open area");
+        std::string type="minecraft:"+std::string(families[f])+(f==3?"_v2":"");
+        ActorDefinitionIdentifier definition(type);
+        unsigned placed=0, sync=0;
+        for (size_t i=0;i<ids.size();++i)
+        {
+            float side=(float(i)-.5f*float(ids.size()-1))*1.65f;
+            auto at=Vec3{pos.x+(4.5f*view.x-side*view.z)/len,pos.y,pos.z+(4.5f*view.z+side*view.x)/len};
+            BlockPos feet{int(std::floor(at.x)),int(std::floor(at.y+.05f)),int(std::floor(at.z))};
+            if (!region.hasChunksAt(feet,0,false) || !region.isSolidBlockingBlock(feet.x,feet.y-1,feet.z) ||
+                !region.getBlock(feet).isAir() || !region.getBlock(BlockPos{feet.x,feet.y+1,feet.z}).isAir()) continue;
+            at.y=float(feet.y);
+            auto *mob=level.getSpawner().spawnMob(region,definition,nullptr,at,false,false,false);
+            if (!mob || !mob->isAlive() || familyOf(mob->getTypeName())!=f || removeBaby(*mob,cfg)) continue;
+            ++placed;
+            mob->addTag("ua_visual_test");
+            if (assignSkin(*mob,ids[i])) ++sync;
+        }
+        if (!placed) return out.error("No sample placed. Use a clear flat floor, face forward and retry");
+        out.success("Placed "+std::to_string(placed)+"/"+std::to_string(ids.size())+" "+families[f]+
+                    (f==3?" | vanilla clothing data":" | SkinId published "+std::to_string(sync)+
+                     (sync<placed?" | unsynced clients choose locally":"")));
+    }
+
+    void visualCommands(ll::command::CommandHandle &cmd)
+    {
+        cmd.overload().text("version").execute([](CommandOrigin const &,CommandOutput &out) {
+            out.success("UndeadApocalypse 0.1.0-dev." UA_STR(UA_BUILD_NUMBER) " | Tissou 2.7");
+        });
+        for (std::string name:{"status","count","validate","errors"})
+            cmd.overload().text("assets").text(name).execute([this,name](CommandOrigin const &,CommandOutput &out) {
+                std::lock_guard lock(gate);
+                if (name=="count")
+                {
+                    for (int i=0;i<4;++i)
+                        out.success(std::string(families[i])+" | slots "+std::to_string(skins.pools[i].count)+
+                            " | unique eligible "+std::to_string(skins.pools[i].natural.size()));
+                    return;
+                }
+                if (name=="validate")
+                {
+                    try
+                    {
+                        if (!assetError.empty()) return out.error(assetError);
+                        auto root=mod.getModDir();
+                        Skins copy;
+                        copy.load(readFile(root/"library/registry.json"),startup.missingLimbs);
+                        validateAssets(root);
+                        for (int i=0;i<4;++i)
+                            if (visualEnabled(startup,i) && startup.animation!=AnimationMode::TextureOnly)
+                            {
+                                auto client=readFile(clientPath(root,i));
+                                auto &d=client.at("minecraft:client_entity").at("description");
+                                for (auto const &file:d.at("textures"))
+                                    if (file.get<std::string>().starts_with("textures/ua_tzp/") &&
+                                        !fs::is_regular_file(root/"resource_packs/ua_visuals"/(file.get<std::string>()+".png")))
+                                        return out.error("Missing skin file");
+                            }
+                        out.success("Registry, immutable file sizes and active client references passed. Check rendering separately.");
+                    }
+                    catch (std::exception const &e) { out.error(std::string(e.what())); }
+                    return;
+                }
+                if (name=="errors")
+                    return out.success((assetError.empty()?std::string("No startup asset exception"):assetError)+
+                        " | SkinId fallback attempts "+std::to_string(skinFailures)+" | check content log for renderer errors");
+                int seen=observedPacks();
+                auto present=[seen](int bit) {return seen<0?"unknown":(seen&bit)?"seen":"absent";};
+                bool enhanced=startup.animation==AnimationMode::Actions &&
+                    fs::is_regular_file(mod.getModDir()/"library/zombie.actions.template");
+                out.success(std::string("LL client stack | visual ")+present(1)+" | audio "+present(2)+" | blood "+present(4));
+                out.success(std::string("Startup mode ")+(!visualEnabled(startup,0)?"vanilla":enhanced?"Actions bridge":
+                    startup.animation==AnimationMode::TextureOnly?"static":"standard")+" | masks "+(startup.emissive?"on":"off")+
+                    " | registration "+(assetError.empty()?"files prepared":"failed")+" | priority and pixels unverified");
+            });
+        for (int f=0;f<4;++f)
+            cmd.overload<SkinArgs>().text("visual").text("spawn").text(families[f]).required("variant").execute(
+                [this,f](CommandOrigin const &origin,CommandOutput &out,SkinArgs const &args) {
+                    std::lock_guard lock(gate);
+                    if (args.variant<1) return out.error("IDs start at 1");
+                    sample(origin,out,f,{args.variant});
+                });
+        for (std::string name:{"random","emissive","white","yellow","single","none","body","left","right","armless","limbs"})
+            cmd.overload().text("visual").text("test").text(name).execute([this,name](CommandOrigin const &origin,CommandOutput &out) {
+                std::lock_guard lock(gate);
+                if (name=="random") return sample(origin,out,0,{0,0,0,0,0});
+                int f=name=="body"?2:0;
+                auto const &tests=skins.pools[f].tests;
+                std::string key=name=="limbs"?"armless":name;
+                if (!tests.contains(key)) return out.error("No matching eligible source variant. Check missing-limb settings and Tissou report.");
+                auto const &rows=tests.at(key);
+                std::vector<int> ids{rows.front()};
+                if (name=="limbs") ids.insert(ids.begin(),1);
+                if (name=="emissive")
+                    for (auto flag:{"white","yellow","single","none"})
+                        if (tests.contains(flag)) ids.push_back(tests.at(flag).front());
+                sample(origin,out,f,ids);
+            });
+        cmd.overload().text("visual").text("inspect").execute([this](CommandOrigin const &origin,CommandOutput &out) {
+            std::lock_guard lock(gate);
+            auto *player=origin.getEntity();
+            if (!active() || !player || !overworld(*player)) return out.error("Overworld player required");
+            auto head=player->getHeadPos(),dir=player->getViewVector(1.f);
+            Actor *best=nullptr;
+            float range=24;
+            Vec3 radius{24,24,24};
+            for (auto a:player->getDimensionBlockSource().fetchEntities(nullptr,AABB{head-radius,head+radius},true,false))
+            {
+                if (!a->isAlive() || familyOf(a->getTypeName())<0) continue;
+                auto p=a->getFeetPos();
+                float height=a->getStatusFlag(ActorFlags::Baby)?1.f:2.f;
+                auto offset=p-head;
+                float t=(offset.x*dir.x+offset.z*dir.z)/std::max(.001f,dir.x*dir.x+dir.z*dir.z);
+                float x=offset.x-t*dir.x, z=offset.z-t*dir.z, y=t*dir.y-offset.y;
+                if (t<=0 || t>=range || x*x+z*z>.36f || y<-.1f || y>height+.1f ||
+                    !player->canSee(a->getHeadPos(),ShapeType::Collision)) continue;
+                best=a;
+                range=t;
+            }
+            if (!best) return out.error("Aim at an unobstructed undead mob within 24 blocks");
+            out.success(describeSkin(*best));
+        });
+        cmd.overload().text("sound").text("test").execute([this](CommandOrigin const &origin,CommandOutput &out) {
+            std::lock_guard lock(gate);
+            auto *p=origin.getEntity();
+            if (!active() || !p || !p->isPlayer() || !startup.tissouAudio) return out.error("Player with Tissou audio required");
+            playClip(static_cast<Player &>(*p),"mob.zombie.say",1.f);
+            out.success("Requested ambient zombie voice | /undead test sound for the horde warning");
+        });
+    }
+
     void commands()
     {
         auto &cmd = ll::command::CommandRegistrar::getServerInstance().getOrCreateCommand(
             "undead", "Undead Apocalypse host controls", CommandPermissionLevel::GameDirectors);
+        visualCommands(cmd);
         cmd.overload<DayArgs>().text("day").required("day").execute(
             [this](CommandOrigin const &, CommandOutput &out, DayArgs const &args) {
                 std::lock_guard lock(gate);
@@ -1291,7 +1481,7 @@ class Host
         });
         cmd.overload().text("animation").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
-            out.success((cfg.vanillaSkins ? std::string("Vanilla skins (restart after changes)") : "Configured mode " + std::to_string(cfg.animationMode)) +
+            out.success((!visualEnabled(startup,0) ? std::string("Vanilla skins (restart after changes)") : "Startup mode " + std::to_string(startup.animationMode)) +
                         (privateAssets ? " | private resources prepared" : " | no private resources"));
         });
         for (std::string name : {"skin", "speed"})
@@ -1309,8 +1499,7 @@ class Host
                     }
                 if (!nearest) return out.error("No tracked zombie within 16 blocks");
                 auto id = uid(*nearest);
-                out.success("Actor " + std::to_string(id) + " | skin slot " + std::to_string(appearanceSlot(id)) +
-                    (world->brains.at(id).profiled ? " published" : " unpublished") +
+                out.success("Actor " + std::to_string(id) + " | " + describeSkin(*nearest) +
                     " | movement " + std::to_string(static_cast<Mob &>(*nearest).getSpeed()) +
                     " | applied multiplier " + (world->state.members.contains(id) ?
                     std::to_string(world->state.members.at(id).speed) : std::string("natural")) +
@@ -1471,6 +1660,7 @@ class Host
             out.success("Daytime spawns/min " + std::to_string(daytimeRate(world->day(), cfg)));
         });
         cmd.overload().text("help").execute([](CommandOrigin const &, CommandOutput &out) {
+            out.success("/undead version | assets status/count/validate/errors | visual inspect | visual spawn <family> <variant> | visual test <case> | sound test");
             out.success("/undead spawning status | progression awareness/spawning | test announcement night/random/warning | test persistence/multiplayer/sleep");
             out.success("/randomhorde | /undeadnight | /undead test horde daytime/nighttime");
             out.success("/undead demolition status | /undead test demolition/tnt/breaking/navigation/stacking/climbing/textures/appearance/emissive/daylight/blindness/contact/investigation/targetloss/speed");
@@ -1612,18 +1802,22 @@ class Host
             auto pos = player.getFeetPos();
             Vec3 range = fullScan ? Vec3{64, 32, 64} : Vec3{10, 8, 10};
             auto &region = player.getDimensionBlockSource();
-            std::vector<Id> fresh;
+            std::vector<Id> fresh, appearances;
             for (auto actor : region.fetchEntities(nullptr, AABB{pos - range, pos + range}, true, false))
             {
                 if (removeBaby(*actor, cfg) && w.pendingBabies.size() < 512)
                     w.pendingBabies.push_back(uid(*actor));
-                else if (zombie(*actor) && actor->isAlive())
+                else if (actor->isAlive() && familyOf(actor->getTypeName())>=0)
                 {
-                    auto id = uid(*actor);
+                    auto id=uid(*actor);
+                    if (fullScan || !zombie(*actor) || !w.brains.contains(id)) appearances.push_back(id);
+                    if (!zombie(*actor)) continue;
                     if (!w.brains.contains(id)) fresh.push_back(id);
                     w.track(id);
                 }
             }
+            for (auto id:appearances)
+                if (auto *actor=level.fetchEntity(ActorUniqueID{id},false)) assignSkin(*actor);
             // Changing ECS components can invalidate a borrowed region result.
             for (auto id : fresh)
                 if (auto *actor = level.fetchEntity(ActorUniqueID{id}, false); actor && zombie(*actor))
@@ -1778,7 +1972,18 @@ class Host
         try
         {
             config();
-            privateAssets = prepareResources(mod.getModDir(), cfg);
+            startup=cfg;
+            try
+            {
+                skins.load(readFile(mod.getModDir()/"library/registry.json"),cfg.missingLimbs);
+                privateAssets=prepareResources(mod.getModDir(),cfg);
+            }
+            catch (std::exception const &ex)
+            {
+                assetError=ex.what();
+                mod.getLogger().error("Resource issue, continuing gameplay: {}",assetError);
+                activateFile(mod.getModDir()/"resource_packs/ua_visuals/manifest.json",false);
+            }
             mod.getLogger().info("Undead Apocalypse 0.1.0-dev." UA_STR(UA_BUILD_NUMBER));
             return true;
         }
@@ -1818,6 +2023,7 @@ class Host
                     world->pendingBabies.push_back(uid(*m));
                     return;
                 }
+                assignSkin(*m);
                 if (!zombie(*m)) return;
                 daylight(*m, cfg.daylightBurning);
                 world->track(uid(*m));

@@ -4,8 +4,8 @@ Use a disposable Overworld with commands enabled, Normal difficulty, open terrai
 
 ## Start here
 
-- [ ] Launch the TACZ Instance. Check that the mod loads once, the original icon appears and ModMenuBE shows **Use Vanilla Skins** on. Leave it on. Check player skin and first-person hands while aiming a TACZ gun.
-- [ ] Run `/difficulty normal`, `/gamemode survival`, `/undead help`, `/undead status` and `/undead animation status`. Expect the host and vanilla mode to respond without an error.
+- [ ] Launch the TACZ Instance. Check that the mod loads once, the original icon appears and ModMenuBE shows **Use Vanilla Skins** off with **Enable Tissou Textures** on. Run the [visual checks](TISSOU.md) first. Check player skin and first-person hands while aiming a TACZ gun.
+- [ ] Run `/difficulty normal`, `/gamemode survival`, `/undead help`, `/undead status` and `/undead animation status`. Expect the host and standard Tissou mode to respond without an error.
 - [ ] In a fresh world run `/undead next`. Expect Day 10 at tick 13000 in chat with stock settings. `/undead day 10` only overrides profile progression, so it does not move the calendar.
 - [ ] On a broad dry solid floor run `/undead test blood`, then `/undead blood status`. Expect a stationary, flat splatter, one mark and one injury scent. Walk around it and change camera angle. It should stay fixed on the floor. Narrow supports can produce a smaller mark.
 - [ ] Run `/undead blood cleanup`. After about a second the particle should be gone. Take a real hit with `/damage @s 2`. Check visible health loss, a new mark and its scent at the hit site. Move several blocks before the next hit. Blocked damage without health loss should leave no new mark. Stay below six hearts for 30 seconds to check repeat bleeding. Default lifetime is 600 simulation ticks on dry ground. Check rain and floor removal as well.
