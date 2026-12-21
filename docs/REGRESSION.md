@@ -1,4 +1,17 @@
-# Dev.18 changes and regression evidence
+# Dev.19 changes and regression evidence
+
+## What changed since dev.18
+
+| Feature | Default behaviour | Offline checks |
+|---|---|---|
+| Ordinary spawns | Try immediately on Day 0. After a success roll once per eligible second, starting at 1/60 and reaching 6/60 on Day 100. Disable Randomize Encounters for fixed intervals. | 60,000 simulated seconds at each endpoint, retries, inactive rules, local caps and failed locations. Daylight ignition handling remains unchanged. |
+| Random hordes | Day and night chances start at 15% per eligible window. Add 15 percentage points over 100 days. Zero stays disabled. Scheduled waves have priority at night. | Per-window history including missed rolls, growth, cap, opt-out and scheduled handover. See `/undead progression hordes`. |
+| Awareness | Hearing, scent and ordinary sight grow from 100% to 125% by Day 100. Standing and moving sight change from 16/24 to 20/30 blocks. Crouch contact stays at two. | Distance, blocked sight, cue locations, expiry and priority. Compare `/undead progression awareness` and `/undead progression spawning`. The day profile preview leaves the actual calendar unchanged. |
+| Night and sleep | Warn at tick 12,000 on a due day. Start waves at 13,000 by default. Block bed entry and wake sleepers through dawn even after delivery ends or stalls. A manual stop cancels the restriction. | Scheduled and manual nights, ordinary random hordes, custom switches, dawn, final wave, capped queues and old/new checkpoints. An actual bed interaction still needs the game. |
+| Announcements | The first successful spawn of each wave sends one red arrival and one sound per eligible listener. The personal build uses the supplied scream. Public installs use the raid horn. Volume defaults to 120% of Java's 4.0 parameter. | First spawn of each wave, silent retries, correct text, packet volume 4.8, mute and voice independence. Actual loudness depends on the client audio mixer. |
+| Skins and TNT | Give demolition zombies an intact variant. A held TNT check also covers client-local selection. Reapply the hidden flag while composing the resource stack. | Test 100,000 selections against the intact pool, validate the client script, test both stack directions and switch all four definitions and voices off and on in a copy. No third-party renderer is guaranteed to honour these resources. |
+
+## Dev.18 baseline
 
 ## First pass — what failed
 

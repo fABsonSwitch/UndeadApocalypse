@@ -30,19 +30,25 @@ struct PopulationClock
     // One initial encounter. A failed column cannot spend credit or create a burst.
     double credit=1;
     uint64_t next=0;
-    bool due(uint64_t tick,double perMinute,bool eligible)
+    bool due(uint64_t tick,double perMinute,bool eligible,std::optional<uint64_t> seed={})
     {
         if (tick<next) return false;
         next=tick+20;
         if (!eligible || perMinute<=0) return false;
+        if (seed)
+        {
+            // A successful roll is retained across terrain, filter and cap failures.
+            if (credit<1 && chancePassed(perMinute*100./60.,*seed)) credit=1;
+            return credit>=1;
+        }
         credit=std::min(1.99,credit+perMinute/60.);
         return credit>=1;
     }
     void delivered() { credit=std::max(0.,credit-1.); }
-    uint64_t wait(uint64_t now,double rate) const
+    uint64_t wait(uint64_t now,double rate,bool randomize=false) const
     {
         auto delta=next>now?next-now:0;
-        if (rate<=0 || credit>=1) return delta;
+        if (randomize || rate<=0 || credit>=1) return delta;
         return delta+20*uint64_t(std::max(0.,std::ceil((1-credit)*60./rate-1e-8)-1));
     }
 };
@@ -95,9 +101,12 @@ inline float assistedClimb(uint64_t seed,unsigned strength,bool baby,float dy)
     return std::min({.20f,std::max(.10f,climbImpulse(seed,strength,baby)),dy*.2f});
 }
 
-inline unsigned sightLimit(bool ordinary,bool sneaking,bool moving,Config const &c)
+inline unsigned sightLimit(bool ordinary,bool sneaking,bool moving,Config const &c,uint64_t day=0)
 {
-    return ordinary && c.blindOrdinary ? std::min(c.sightRadius,ordinarySight(sneaking,c,moving)) : c.sightRadius;
+    if (!ordinary || !c.blindOrdinary) return c.sightRadius;
+    if (sneaking && c.crouchStealth) return std::min(c.contactRadius,c.sightRadius);
+    auto range=unsigned(std::lround(ordinarySight(false,c,moving)*awarenessScale(day,c)));
+    return std::min(c.sightRadius,std::max(c.contactRadius,range));
 }
 template<typename Sight>
 bool exposed(float d2,unsigned radius,bool eligible,Sight ray)

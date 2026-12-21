@@ -24,7 +24,7 @@ struct Skins
     struct Pool
     {
         int count=0;
-        std::vector<int> natural;
+        std::vector<int> natural, intact;
         std::map<std::string,std::vector<int>> tests;
         std::vector<bool> allowed{false};
     };
@@ -46,7 +46,11 @@ struct Skins
                 });
                 pool.allowed.push_back(limbs || !missing);
                 if (!pool.allowed.back()) continue;
-                if (row.at("unique").get<bool>()) pool.natural.push_back(id);
+                if (row.at("unique").get<bool>())
+                {
+                    pool.natural.push_back(id);
+                    if (!missing) pool.intact.push_back(id);
+                }
                 for (auto &flag:flags) pool.tests[flag].push_back(id);
             }
             if (pool.natural.empty()) throw std::runtime_error("Empty appearance registry");
@@ -57,9 +61,9 @@ struct Skins
     {
         return f>=0 && f<4 && id>0 && id<=pools[f].count && pools[f].allowed[id];
     }
-    int choose(int f,uint64_t id) const
+    int choose(int f,uint64_t id,bool needsHands=false) const
     {
-        auto const &options=pools[f].natural;
+        auto const &options=needsHands?pools[f].intact:pools[f].natural;
         return options.empty()?0:options[appearanceIndex(id ^ mix(f+1),uint32_t(options.size()))];
     }
 };

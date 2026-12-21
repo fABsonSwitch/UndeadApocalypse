@@ -55,6 +55,9 @@ with ZipFile(args.file) as z:
     opts=[v for group in read('modmenu.json')['config']['files'][0]['sections'] for v in group['options']]
     cfg=read('default-config.json')
     assert len(opts)==len(cfg) and cfg['animationMode']==0 and not cfg['vanillaSkins'] and cfg['tissouTextures']
+    assert cfg['tissouAudio'] and cfg['emissiveEyes'] and cfg['hordeSound'] and cfg['hordeVolumePercent']==120
+    assert cfg['preventSleep'] and cfg['randomizeEncounters'] and cfg['randomGainPoints']==15
+    assert cfg['awarenessEndPercent']==125 and set(o['key'] for o in opts)==set(cfg)
     for opt in opts:
         val=cfg[opt['key']]
         if 'min' in opt:

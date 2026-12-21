@@ -118,6 +118,8 @@ struct World
         j["manual"] = d.manual;
         j["window"] = d.lastWindow;
         j["warned"] = d.warned;
+        j["sleepFrom"]=d.sleepFrom;
+        j["sleepUntil"]=d.sleepUntil;
         j["successes"] = d.successes;
         j["attempts"] = d.attempts;
         j["stalled"] = d.stalled;
@@ -159,6 +161,14 @@ struct World
         j.at("end").get_to(d.end);
         j.at("next").get_to(d.next);
         j.at("latest").get_to(d.latest);
+        d.sleepFrom=j.value("sleepFrom",uint64_t{});
+        d.sleepUntil=j.value("sleepUntil",uint64_t{});
+        if (!j.contains("sleepUntil") && !d.random && d.successes && d.start%24000>=12000)
+        {
+            d.sleepFrom=d.start;
+            d.sleepUntil=d.start/24000*24000+24000;
+        }
+        if (d.sleepUntil<d.sleepFrom || d.sleepUntil-d.sleepFrom>24000) d.sleepFrom=d.sleepUntil=0;
         d.wait = j.value("wait", uint32_t(std::min<uint64_t>(12000,d.next>d.latest ? d.next-d.latest : 0)));
         if (d.wait>12000 || d.stalled>=2400) throw std::invalid_argument("Invalid wave timer");
         j.at("wave").get_to(d.wave);

@@ -2,9 +2,9 @@
 
 **Prerelease for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. The repository's **UndeadApocalypse — Tissou Visual Parity** mcpack is for developer comparisons in isolation. Never run both copies together. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
 
-## Internal pack update for dev.18
+## Internal pack update for dev.19
 
-The mod marks its resource manifests hidden and promotes its own entries in the merged client stack. The **Use Vanilla Skins & Sounds** switch defaults off. Turning it on removes the Tissou visuals and voice packs from the next client stack while retaining blood and the personal horde warning. Other active packs can supply their own skins or sounds in vanilla mode. No companion pack is required. No world settings are modified by this release.
+Demolition zombies use intact arms so the carried charge has a visible hand. The mod marks its resource manifests hidden and promotes its own entries in the merged client stack. The **Use Vanilla Skins & Sounds** switch defaults off. Turning it on removes the Tissou visuals and voice packs from the next client stack while retaining blood and the personal horde warning. Other active packs can supply their own skins or sounds in vanilla mode. No companion pack is required. No world settings are modified by this release.
 
 Use **/undead assets status** after rejoining. The expected merged value is 7 with visuals and voices, 5 with voices muted and 4 in vanilla mode. Unknown or -1 means the hook has not observed that stack. These numbers do not verify rendering. If cached, restart Minecraft. Internal files remain accessible on disk. Menu visibility, priority, switching and every third-party combination require game testing.
 
@@ -77,7 +77,7 @@ For missing skins check version, pack status, priority and the content log befor
 
 **/undead sound test** requests a positional zombie voice. Natural voices use Bedrock events, with 195 ambient, 99 hurt and 10 death references for zombies. The Java event list lacks six referenced files (say130, 131, 138, 143, 144 and 145). A separate hurt3 clip is present in the original mob directory. A malformed legacy sounds JSON is excluded. There are 335 source clips assigned to corresponding events and 15 accessible manually with **/playsound** using ua.tzp.mob.husk.wood, ua.tzp.mob.husk.woodbreak, ua.tzp.mob.zombie.infect, ua.tzp.mob.zombie.metal, ua.tzp.mob.zombie.zombiedeath and ua.tzp.mob.zombie_villager.step. No second native voice plays on top of a normal event.
 
-- [ ] Verify each horde announcement, a single warning, counters, stop and clear, night waves and progression. The original Undead Nights scream and Zombie Awareness blood PNG remain personal-only. The separate personal warning uses a native sound packet at the configured 115% default. Check blood, gunfire detection, movement and stacking using [the gameplay checklist](TESTING.md).
+- [ ] Verify one announcement and one warning per delivered wave, counters, stop and clear, night waves and progression. The original Undead Nights scream and Zombie Awareness blood PNG remain personal-only. The separate personal warning uses a native sound packet at the configured 120% default. Check blood, gunfire detection, movement and stacking using [the gameplay checklist](TESTING.md).
 - [ ] Compare dev.15 and this build in the same disposable conditions at 1, 10, 24, 100 and 250 mobs within configured limits. Record frame time, memory, loading and remote-player results for one or more waves, after 30 minutes, after chunk unload and after rejoining. Use the cleanup command between runs. Test higher caps only in a separate copy. The offline selector benchmark excludes graphics, AI, network, file loading and engine caches.
 
 ~~~text

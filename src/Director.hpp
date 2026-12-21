@@ -52,6 +52,19 @@ inline double daytimeRate(uint64_t day, Config const &cfg)
     return cfg.daytimeMinPerMinute + (double(cfg.daytimeMaxPerMinute) - cfg.daytimeMinPerMinute) * progress;
 }
 
+inline double randomHordeChance(uint64_t day, bool night, Config const &c)
+{
+    unsigned base=night?c.nighttimeChancePercent:c.daytimeChancePercent;
+    if (!base || !c.progressive) return base;
+    return std::min(100.,base+c.randomGainPoints*std::min(1.,double(day)/c.randomProgressDays));
+}
+inline bool chancePassed(double percent,uint64_t seed)
+{
+    return double(mix(seed)%1000000) < percent*10000.;
+}
+inline constexpr char arrivalMessage[]="§cA horde has appeared!";
+inline constexpr char sunsetMessage[]="§cThe sun is starting to set and you feel uneasy about the coming night...";
+
 struct Point
 {
     float x{}, y{}, z{};
@@ -139,15 +152,43 @@ struct Director
     uint64_t lastWindow = 0, warned = 0;
     uint32_t successes = 0, attempts = 0, stalled = 0, wait = 0;
     bool announced() const { return successes != 0; }
-    void stop()
+    // A delivered wave can finish long before morning. Keep the night separate
+    // from the remaining spawn queue, including across a save and rejoin.
+    uint64_t sleepFrom=0, sleepUntil=0;
+    bool scheduled(uint64_t day,Config const &c) const
     {
+        return c.interval && day>=c.firstDay && (day-c.firstDay)%c.interval==0;
+    }
+    bool blocksSleep(uint64_t time,bool automatic,Config const &c) const
+    {
+        if (!c.enabled || !c.hordes || !c.preventSleep) return false;
+        if (active && !random && time>=start && time<end && time/24000==start/24000) return true;
+        auto day=time/24000;
+        if (time%24000<12000) return false;
+        if (time>=sleepFrom && time<sleepUntil) return true;
+        // Close the dusk gap between the Java warning and the first wave.
+        return automatic && scheduled(day,c) && (!history.lastStartedDay || *history.lastStartedDay<day) &&
+               time%24000<c.nightStart+c.duration;
+    }
+    bool warnAt(uint64_t time,Config const &c) const
+    {
+        auto day=time/24000;
+        return c.enabled && c.hordes && c.warnings && scheduled(day,c) && time%24000>=12000 &&
+               time%24000<=c.nightStart && warned<day+1 &&
+               (!history.lastStartedDay || *history.lastStartedDay<day);
+    }
+    void stop(bool completed=false)
+    {
+        if (!completed && !random) sleepFrom=sleepUntil=0;
         active = manual = false;
         remaining = stalled = wait = 0;
     }
     bool watchDelivery(bool delivered)
     {
         if (!active || !remaining || delivered) stalled = 0;
-        else if (++stalled >= 2400) { stop(); return true; }
+        // A capped or obstructed queue may expire during an Undead Night.
+        // Only an explicit cancellation should release its bed restriction.
+        else if (++stalled >= 2400) { stop(true); return true; }
         return false;
     }
     void launch(bool single, uint64_t until, const Config &c)
@@ -155,6 +196,12 @@ struct Director
         active = true;
         manual = false;
         random = single;
+        if (!single)
+        {
+            sleepFrom=latest;
+            auto dawn=latest/24000*24000+24000;
+            sleepUntil=until>dawn-12000 ? dawn : until;
+        }
         start = next = latest;
         end = until;
         wave = remaining = successes = attempts = stalled = wait = 0;
@@ -203,7 +250,7 @@ struct Director
         bool changed = false;
         if (active && (time < latest || time >= end || !c.enabled || !c.hordes))
         {
-            stop();
+            stop(time>=end && c.enabled && c.hordes);
             changed = true;
         }
         latest = time;
@@ -216,9 +263,9 @@ struct Director
             return changed;
         if (!active)
         {
-            bool scheduled = day >= c.firstDay && (day - c.firstDay) % c.interval == 0;
+            bool dueToday = scheduled(day,c);
             bool night = hour >= 12000;
-            if (scheduled && night)
+            if (dueToday && night)
             {
                 auto until = std::min<uint64_t>(24000, c.nightStart + c.duration);
                 if (hour < c.nightStart || hour >= until || !history.begin(day, true, c))
@@ -228,17 +275,17 @@ struct Director
             else
             {
                 auto window = windowAt(time);
-                auto chance = night ? c.nighttimeChancePercent : c.daytimeChancePercent;
-                if ((!night && hour < 6000) || window <= lastWindow || mix(worldSeed ^ window) % 100 >= chance)
-                    return changed;
-                lastWindow = window;
+                auto chance=randomHordeChance(day,night,c);
+                if ((!night && hour<6000) || window<=lastWindow || chance<=0) return changed;
+                lastWindow=window;
+                if (!chancePassed(chance,worldSeed^window)) return true;
                 launch(true, std::min(time + c.duration, day * 24000 + (night ? 24000 : 12000)), c);
             }
             return true;
         }
         if (!remaining && (random || wave >= c.waves))
         {
-            stop();
+            stop(true);
             return true;
         }
         if (!remaining && wait > 0) --wait;
@@ -257,13 +304,13 @@ struct Director
     {
         if (!active || !remaining)
             throw std::logic_error("no pending wave");
-        bool first = !announced();
+        bool first = remaining==size; // first real delivery of this wave
         ++successes;
         if (!--remaining)
         {
             wait = c.waveDelay;
             next = latest + c.waveDelay;
-            if (random || wave >= c.waves) stop();
+            if (random || wave >= c.waves) stop(true);
         }
         return first;
     }

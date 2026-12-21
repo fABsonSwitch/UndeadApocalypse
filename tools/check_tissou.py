@@ -43,6 +43,9 @@ def validate(source=None):
             if family!='zombie_villager':
                 assert any('v.ua_local = 1 + math.floor(math.random(' in s for s in client['scripts']['initialize'])
                 assert any('q.skin_id' in s for s in client['scripts']['pre_animation'])
+            if family == 'zombie':
+                assert any("q.is_item_name_any('slot.weapon.mainhand', 'minecraft:tnt')" in s and 'v.ua_id = 1;' in s
+                           for s in client['scripts']['pre_animation'])
             tex = client['textures']
             for path in set(tex.values()):
                 assert path+'.png' in pack.namelist(),path

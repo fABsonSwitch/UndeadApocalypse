@@ -300,8 +300,12 @@ def skin_client(files, z, family, rows, model, classic, entries):
         absent = [v['variant'] for v in rows if side in v['missingArms']]
         expr = ' || '.join('v.ua_id == '+str(n) for n in absent) or '0'
         scripts['pre_animation'].append(f'v.ua_{side} = !({expr});')
-    scripts['pre_animation'] += [
-        '(!v.ua_limbs && (!v.ua_left || !v.ua_right)) ? { v.ua_id = 1; v.ua_left = 1; v.ua_right = 1; };']
+    # Even when the skin slot is occupied, never hide the demolition charge.
+    guard = "!v.ua_limbs"
+    if family == "zombie":
+        guard = "(!v.ua_limbs || q.is_item_name_any('slot.weapon.mainhand', 'minecraft:tnt'))"
+    scripts['pre_animation'].append(
+        '(' + guard + ' && (!v.ua_left || !v.ua_right)) ? { v.ua_id = 1; v.ua_left = 1; v.ua_right = 1; };')
     assert not rows[0]['missingArms']
     visibility = [{s+part+'*':'v.ua_'+s} for s in ('left','right') for part in ('Arm','Item')]
     for v in rows:

@@ -1,4 +1,5 @@
 #include "Resources.hpp"
+#include "Awareness.hpp"
 #include <iostream>
 #include <chrono>
 using namespace undead;
@@ -108,6 +109,7 @@ int main(int argc, char **argv)
             auto v=skins.choose(0,i);
             CHECK(skins.valid(0,v) && v==skins.choose(0,i));
             CHECK(noArms.valid(0,noArms.choose(0,i)));
+            CHECK(noArms.valid(0,skins.choose(0,i,true)));
             seen[v]=true;
             CHECK(skins.valid(2,skins.choose(2,i)));
         }
@@ -142,11 +144,16 @@ int main(int argc, char **argv)
         CHECK(!fs::exists(clientPath(root,1)) && fs::exists(clientPath(root,2)));
         auto spec=readFile(active)["minecraft:client_entity"]["description"];
         CHECK(spec["render_controllers"].size()==26 && spec["scripts"]["initialize"].back()=="v.ua_limbs = 0;");
+        auto voices=root/"resource_packs/ua_audio/sounds/sound_definitions.json";
+        CHECK(fs::exists(voices));
         c.vanillaSkins=true;
         prepareResources(root,c);
-        CHECK(!fs::exists(active) && !fs::exists(manifest) && !fs::exists(fallback));
+        CHECK(!fs::exists(active) && !fs::exists(manifest) && !fs::exists(fallback) && !fs::exists(voices));
+        for (int f=0;f<4;++f) CHECK(!fs::exists(clientPath(root,f)));
+        CHECK(screamVolume(c)>0);
         prepareResources(root,Config{});
-        CHECK(fs::exists(active) && fs::exists(manifest) && fs::exists(fallback));
+        CHECK(fs::exists(active) && fs::exists(manifest) && fs::exists(fallback) && fs::exists(voices));
+        for (int f=0;f<4;++f) CHECK(fs::exists(clientPath(root,f)));
         auto sounds=readFile(root/"resource_packs/ua_audio/sounds/sound_definitions.json");
         CHECK(sounds.at("sound_definitions").at("mob.zombie.say").at("sounds").size()==195);
         std::cout<<"Resource round trip passed\n";
@@ -166,6 +173,21 @@ int main(int argc, char **argv)
     CHECK(rejects([] { parseConfig(Json{{"waveSize", 1.5}}); }));
     CHECK(rejects([] { parseConfig(Json{{"sound", "false"}}); }));
     CHECK(rejects([] { parseConfig(Json{{"minSpawn", 50}, {"maxSpawn", 10}}); }));
+    {
+        World night;
+        auto single=c;
+        single.waveMinimum=single.waveSize=single.waves=1;
+        CHECK(night.director.update(253000,1,true,single));
+        CHECK(night.director.spawned(single) && !night.director.active);
+        auto saved=night.encode("dusk");
+        for (int format=0;format<2;++format)
+        {
+            auto d=World::decode("dusk",saved).director;
+            CHECK(d.blocksSleep(263999,true,c) && !d.blocksSleep(264000,true,c));
+            saved.erase("sleepFrom");
+            saved.erase("sleepUntil");
+        }
+    }
     World w;
     CHECK(!World::decode("a", w.encode("a")).director.active);
     c.waveMinimum = c.waveSize = 50;

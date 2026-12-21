@@ -48,7 +48,7 @@ inline float awarenessScale(uint64_t day, Config const &cfg)
 {
     if (!cfg.progressiveAwareness) return 1.f;
     auto progress = std::min(1.f, float(day) / cfg.awarenessDays);
-    return 1.f - (1.f - cfg.awarenessStartPercent / 100.f) * (1.f - progress);
+    return (cfg.awarenessStartPercent + (float(cfg.awarenessEndPercent)-cfg.awarenessStartPercent)*progress)/100.f;
 }
 
 // Bedrock and Java disagree on the mining time of some blocks. Only known,
@@ -91,9 +91,13 @@ inline bool breachReady(uint64_t since, uint64_t tick, unsigned duration, float 
     return sameGoal && duration && distance2 <= 9 && tick >= since && tick-since >= duration;
 }
 
+inline const char *hordeCue(bool original,bool effects)
+{
+    return original && effects ? "ua.horde" : "raid.horn";
+}
 inline float screamVolume(const Config &cfg)
 {
-    return cfg.enabled && cfg.hordeSound ? 4.f*(cfg.hordeVolumePercent/100.f)*(cfg.volumePercent/100.f) : 0.f;
+    return cfg.enabled && cfg.hordeSound ? 4.f*(cfg.hordeVolumePercent/100.f) : 0.f;
 }
 
 inline bool quietStep(bool sneaking, bool wool, const Config &cfg)

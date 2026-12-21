@@ -205,7 +205,11 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     size_t before=entries.size();
     for (size_t i=0;i<before;++i)
     {
-        if (kind(entries[i])) ours=true;
+        if (kind(entries[i]))
+        {
+            manifestOf(entries[i]).mIsHidden=true;
+            ours=true;
+        }
         auto const &path=manifestOf(entries[i]).mLocation->mPath->value;
         if (path.ends_with("/vanilla") || path.ends_with("\\vanilla")) front=i>=before/2;
     }

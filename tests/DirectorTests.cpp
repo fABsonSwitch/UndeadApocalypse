@@ -124,6 +124,38 @@ int main()
     CHECK(demolitionTicks("minecraft:stone", 1) == 0);
     CHECK(demolitionTicks("minecraft:stone", 2) == 45);
     CHECK(!demolitionTicks("minecraft:bedrock", 3));
+    {
+        CHECK(c.randomizeEncounters && !c.daylightBurning);
+        CHECK(randomHordeChance(0,false,c)==15 && randomHordeChance(50,true,c)==22.5);
+        CHECK(randomHordeChance(100,false,c)==30 && randomHordeChance(99999,true,c)==30);
+        Config odds=c;
+        odds.daytimeChancePercent=0;
+        odds.nighttimeChancePercent=97;
+        CHECK(randomHordeChance(100,false,odds)==0 && randomHordeChance(100,true,odds)==100);
+        odds.progressive=false;
+        CHECK(randomHordeChance(100,true,odds)==97);
+        CHECK(!chancePassed(0,0) && chancePassed(100,0));
+        PopulationClock retry;
+        CHECK(!retry.due(0,1,false,1) && retry.due(20,1,true,2));
+        CHECK(retry.due(40,1,true,3) && retry.wait(41,1,true)==19);
+        retry.delivered();
+        CHECK(!retry.due(60,0,true,4) && retry.due(80,60,true,5));
+        for (auto day:{0u,100u})
+        {
+            PopulationClock roll;
+            roll.delivered();
+            int count=0;
+            for (unsigned i=1;i<=60000;++i)
+                if (roll.due(i*20,daytimeRate(day,c),true,i)) { ++count; roll.delivered(); }
+            CHECK(std::abs(count-1000*daytimeRate(day,c)) < 100*daytimeRate(day,c));
+        }
+        CHECK(awarenessScale(0,c)==1 && awarenessScale(100,c)==1.25f);
+        CHECK(sightLimit(true,false,false,c,50)==18 && sightLimit(true,false,true,c,100)==30);
+        CHECK(sightLimit(true,true,true,c,100)==2 && sightLimit(false,false,false,c,100)==32);
+        odds.progressiveAwareness=false;
+        CHECK(sightLimit(true,false,false,odds,100)==16 && awarenessScale(100,odds)==1);
+    }
+    c.awarenessEndPercent = 100;
     c.awarenessStartPercent = 50;
     CHECK(awarenessScale(50,c) == .75f && awarenessScale(150,c) == 1.f);
     Field blood;
@@ -157,9 +189,14 @@ int main()
     CHECK(ordinarySight(false,c,true)==24 && ordinarySight(true,c,true)==2);
     CHECK(quietStep(false,true,c) && quietStep(true,false,c) && !quietStep(false,false,c));
     CHECK(shotRadius(80,false,c)==80 && shotRadius(80,true,c)==28);
-    CHECK(std::abs(screamVolume(c)-4.6f)<.0001f);
+    CHECK(std::abs(screamVolume(c)-4.8f)<.0001f);
+    CHECK(std::string(hordeCue(true,true))=="ua.horde");
+    CHECK(std::string(hordeCue(true,false))=="raid.horn" && std::string(hordeCue(false,true))=="raid.horn");
+    CHECK(std::string(arrivalMessage)=="§cA horde has appeared!");
+    CHECK(std::string(sunsetMessage)=="§cThe sun is starting to set and you feel uneasy about the coming night...");
     c.tissouAudio=false;
-    CHECK(std::abs(screamVolume(c)-4.6f)<.0001f);
+    c.volumePercent=0;
+    CHECK(std::abs(screamVolume(c)-4.8f)<.0001f);
     c.hordeSound=false;
     CHECK(screamVolume(c)==0);
     c=Config{};
@@ -216,16 +253,46 @@ int main()
     waves.waveMinimum=waves.waveSize=2;
     waves.waveDelay=2;
     waves.waves=2;
+    CHECK(!run.warnAt(251999,waves) && run.warnAt(252000,waves));
+    run.warned=11;
+    CHECK(!run.warnAt(252001,waves));
+    CHECK(!run.blocksSleep(251999,true,waves) && run.blocksSleep(252000,true,waves));
+    CHECK(!run.blocksSleep(252000,false,waves));
     CHECK(run.update(253000,1,true,waves));
     CHECK(run.spawned(waves) && !run.spawned(waves));
     CHECK(!run.update(253000,1,true,waves));
     CHECK(run.update(253000,1,true,waves) && run.wave==2);
-    CHECK(!run.spawned(waves) && !run.spawned(waves));
+    CHECK(run.spawned(waves) && !run.spawned(waves));
+    CHECK(run.blocksSleep(263999,true,waves) && !run.blocksSleep(264000,true,waves));
+    waves.preventSleep=false;
+    CHECK(!run.blocksSleep(260000,true,waves));
+    waves.preventSleep=true;
+    Director ordinary;
+    ordinary.latest=13000;
+    CHECK(ordinary.launchManual(true,waves) && !ordinary.blocksSleep(13000,true,waves));
+    ordinary.stop();
+    CHECK(ordinary.launchManual(false,waves) && ordinary.blocksSleep(13000,false,waves));
+    ordinary.stop();
+    CHECK(!ordinary.blocksSleep(13000,true,waves));
     CHECK(!run.active && !run.remaining && run.successes==4);
     CHECK(!run.update(253001,1,true,waves));
     run.launch(true,254000,waves);
     for (int i=0;i<2399;++i) CHECK(!run.watchDelivery(false));
     CHECK(run.watchDelivery(false) && !run.active && run.remaining==0);
+    Director capped;
+    CHECK(capped.update(253000,0,true,waves));
+    for (int i=1;i<2400;++i) CHECK(!capped.watchDelivery(false));
+    CHECK(capped.watchDelivery(false) && capped.blocksSleep(263999,true,waves));
+    CHECK(!capped.blocksSleep(264000,true,waves));
+    Director late;
+    late.latest=23000;
+    CHECK(late.launchManual(false,waves) && late.blocksSleep(23999,false,waves));
+    CHECK(!late.blocksSleep(24000,false,waves));
+    Director missed;
+    auto seed=uint64_t{};
+    while (chancePassed(15,seed^Director::windowAt(6000))) ++seed;
+    CHECK(missed.update(6000,seed,true,waves) && !missed.active);
+    CHECK(missed.lastWindow==Director::windowAt(6000) && !missed.update(6001,seed,true,waves));
     Config guaranteed;
     guaranteed.daytimeChancePercent=guaranteed.nighttimeChancePercent=100;
     Director command;

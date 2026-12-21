@@ -25,9 +25,21 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='vanillaSkins':
         opt.update(label='Use Vanilla Skins & Sounds',description='Turns off all Tissou skins and voices together. Rejoin to rebuild resources. Restart if cached. Horde warnings and blood stay enabled.')
     if key=='hordeSound':
-        opt.update(description='Play the local Undead Nights scream independently of Tissou voices. Restart after enabling.')
+        opt.update(description='Play a warning on the first spawn of each wave. Uses the raid horn if the personal scream is absent.')
     if key=='hordeVolumePercent':
-        opt.update(description='Relative to the original scream. 115 means 15% louder. Applies live.')
+        opt.update(description='120 sends 1.2 times the original sound volume. Applies live.')
+    if key=='volumePercent':
+        opt.update(label='Tissou voice volume percent',description='Applies to the Tissou voices on reload. Horde warnings have separate volume.')
+    if key=='randomizeEncounters':
+        opt.update(description='After the first encounter, roll once per eligible second using the configured rate. Off uses regular intervals.')
+    if key=='randomGainPoints':
+        opt.update(description='Percentage points added to each nonzero random horde chance with progression. Capped at 100%.')
+    if key=='randomProgressDays':
+        opt.update(description='Days to reach the full random horde chance increase.')
+    if key=='awarenessEndPercent':
+        opt.update(description='Final hearing, scent and ordinary vision scale. Crouch contact range stays fixed.')
+    if key=='preventSleep':
+        opt.update(description='Block beds on scheduled Undead Nights through dawn, including after the last wave. Random hordes allow sleep.')
     if key=='standingSight':
         opt.update(description='Ordinary zombie range for an exposed, stationary player. Movement extends it up to Sight radius.')
     if key=='applyPreset':
