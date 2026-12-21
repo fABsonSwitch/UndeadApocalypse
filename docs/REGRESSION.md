@@ -1,4 +1,20 @@
-# Dev.19 changes and regression evidence
+# Dev.20 changes and regression evidence
+
+## Daytime encounters, blood and demolition
+
+The dev.19 session log showed Hard difficulty and enabled mob spawning, TNT explosions and mob griefing. The filter pack was absent from the recorded stack. The mod checkpoint recorded 35 successful horde spawns, no mining breaches and a test carrier with all five charges and its initial five ticks of cooldown. Those 35 deliveries describe hordes only. The earlier log cannot identify which ordinary spawn checks failed or confirm particle rendering.
+
+| Report | Change and checks |
+|---|---|
+| Empty daylight | Day 0 previously got one immediate opportunity followed by a random 1/60 chance per eligible second. The host now favours open ground 18–24 blocks ahead for early attempts, retaining the wider fallback. When fewer than two ordinary zombies are nearby, a daytime shortage gets another chance after 20 seconds even if every random roll misses. Adjust Daytime Local Minimum or Daytime Refill Seconds in ModMenuBE. Zero minimum disables the fill. Existing caps, zero rate, rules and player eligibility still apply. |
+| Missing blood | The previous personal image already matched the Zombie Awareness bloodx64.png. Use explicit fluid checks, raycast support with a full-block fallback, a stable horizontal particle and the server particle broadcaster. Visual failure no longer drops the scent. The mark uses [Bedrock particle components](https://mojang.github.io/bedrock-samples/Particles.html) with [blend material](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlesintroduction). |
+| Missed gunfire | Fresh shots and blood can replace a lost visual target immediately. Unsuppressed shots with no positive cached hearing distance use the configured fallback. Logs separate TACZ events from investigation decisions. Movement still depends on real navigation. |
+| Charges never spent | A carrier with a cleared native target can arm near its assigned horde player. Start the countdown within eight blocks. Direct throws still require sight and the original squared distance interval (5,18). For a nearby obstruction, deploy a fused charge on the carrier side of a permitted wall when TNT and terrain rules allow. This wall behaviour and earlier arming are Bedrock adaptations. Use the [stock TNT power and four-second fuse](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/tnt.json). |
+| No mining | The saved Horde Block Breaking option was off. That setting is preserved. Horde and elite actors check diagonal collision faces during a stalled approach. Checks cover material tier, unlock day, block entities and default-off behaviour. Demolition actors use TNT separately. |
+
+The normal log includes a summary after five seconds, once per minute and at session close. It separates forced from ordinary spawns, counts blood broadcasts and cue selections, and records TNT and mining outcomes. Counters describe host actions. Bedrock rendering, navigation, explosions, block damage and multiplayer still need live verification.
+
+## Dev.19 baseline
 
 ## What changed since dev.18
 

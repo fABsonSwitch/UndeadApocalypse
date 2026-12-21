@@ -30,7 +30,9 @@ static std::atomic<unsigned> assetReads{0};
 static void recordRead(std::string_view path,std::string const &data)
 {
     unsigned bit=0;
-    if (path.starts_with("render_controllers/ua_")) bit=1;
+    if (path.starts_with("particles/blood") && data.find("ua:blood")!=data.npos) bit=64;
+    else if (path.starts_with("textures/ua/bloodx64")) bit=128;
+    else if (path.starts_with("render_controllers/ua_")) bit=1;
     else if (path.starts_with("models/entity/ua_")) bit=2;
     else if (path.starts_with("textures/ua_tzp/")) bit=path.find("/lit_")!=path.npos?8:4;
     else if (path=="sounds/sound_definitions.json")
@@ -59,7 +61,7 @@ std::string loadEvidence()
     return "Stack builds "+std::to_string(rebuilds.load())+(topFirst?" front":" back")+
         " | entity read mask "+std::to_string(observedClients.load())+" | UA supplied "+std::to_string(suppliedClients.load())+
         " | loader UA "+std::to_string(loaderClients.load())+" | zombie 1 husk 2 drowned 4 villager 8/16"+
-        " | reads "+std::to_string(assetReads.load())+" (RC 1 rig 2 base 4 mask 8 voices 16 warning 32)";
+        " | reads "+std::to_string(assetReads.load())+" (RC 1 rig 2 base 4 mask 8 voices 16 warning 32 blood effect 64 blood PNG 128)";
 }
 static fs::path modRoot;
 static std::atomic<int> integration{0};

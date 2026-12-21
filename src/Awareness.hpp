@@ -39,8 +39,12 @@ enum class Cause
 };
 inline float shotRadius(int distance, bool silent, const Config &c)
 {
-    if (!c.enabled || !c.sound || !c.tacz || distance <= 0)
-        return 0;
+    if (!c.enabled || !c.sound || !c.tacz) return 0;
+    if (distance<=0)
+    {
+        if (silent) return 0;
+        distance=int(c.fallbackRadius);
+    }
     auto scale = silent && c.suppressors ? c.suppressedPercent : 100;
     return std::min(160.f, distance * c.gunshotPercent / 100.f) * scale / 100.f;
 }
@@ -194,9 +198,12 @@ struct Memory
     bool scent() const { return cause == Cause::Blood || cause == Cause::Scent; }
     bool remember(const Signal &s, uint64_t tick, uint32_t duration)
     {
+        // Only called when live sight has already been lost. A gunshot or a
+        // new blood spot must be usable immediately after losing the target.
+        bool freshCue=(cause==Cause::Sight || cause==Cause::Rally) && (s.type==Cause::Shot || s.type==Cause::Blood);
         if (tick >= s.expires || tick < s.born || s.born < seen ||
             (s.born == seen && s.priority <= priority) ||
-            (tick < expires && s.priority < priority && s.born - seen < 20))
+            (!freshCue && tick < expires && s.priority < priority && s.born - seen < 20))
             return false;
         goal = s.pos;
         cause = s.type;

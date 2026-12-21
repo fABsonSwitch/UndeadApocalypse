@@ -27,6 +27,98 @@ int main()
         }
     Config c;
     {
+        // A long run of missed rolls cannot leave daytime empty. No credit
+        // is consumed until the native spawner accepts an actor.
+        PopulationClock day;
+        uint64_t miss=0;
+        while (chancePassed(100./60.,miss)) ++miss;
+        CHECK(day.due(1,1,true,miss,day.needsLocal(1,1,0,c)));
+        day.delivered(1);
+        for (uint64_t tick=21;tick<401;tick+=20)
+            CHECK(!day.due(tick,1,true,miss,day.needsLocal(tick,tick,1,c)));
+        CHECK(day.due(401,1,true,miss,day.needsLocal(401,401,1,c)));
+        CHECK(!day.due(402,1,true,miss,true));
+        CHECK(day.due(421,1,true,miss));
+        day.delivered(421);
+        CHECK(!day.needsLocal(900,900,2,c) && !day.needsLocal(900,12000,0,c));
+        CHECK(day.needsLocal(900,24000,0,c));
+        CHECK(!day.due(900,0,true,miss,true));
+        CHECK(!day.due(920,1,false,miss,true));
+        auto custom=c;
+        custom.daytimeLocalMinimum=0;
+        CHECK(!day.needsLocal(1000,1000,0,custom));
+        custom.daytimeLocalMinimum=8;
+        custom.daytimePopulationCap=1;
+        CHECK(!day.needsLocal(1000,1000,1,custom));
+        CHECK(localOrdinary({10,65,10},{0,64,0},c));
+        CHECK(!localOrdinary({0,45,0},{0,64,0},c));
+        CHECK(!localOrdinary({40,64,0},{0,64,0},c));
+        Point origin{-.75f,65.f,-15.2f};
+        for (int seed=0;seed<2000;++seed)
+        {
+            auto p=localCandidate(origin,{0,0,-1},seed,c);
+            CHECK(p.z<origin.z && localOrdinary(p,origin,c));
+            CHECK(p.distance2(origin)>=18*18 && p.distance2(origin)<25*25);
+            auto carrier=obstacleCandidate(origin,{0,0,1},seed,true);
+            auto digger=obstacleCandidate(origin,{1,0,0},seed,false);
+            CHECK(carrier.z>origin.z+3 && carrier.distance2(origin)<36);
+            CHECK(digger.x>origin.x+4 && digger.distance2(origin)<49);
+        }
+    }
+    {
+        CHECK(dryCell("minecraft:grass_block","minecraft:air"));
+        CHECK(!dryCell("minecraft:stone_slab","minecraft:water"));
+        CHECK(!dryCell("minecraft:flowing_lava","minecraft:air"));
+        CHECK(floorHeight(63,{},"minecraft:grass_block",true)==64.f);
+        CHECK(floorHeight(63,63.5f,"minecraft:stone_slab",false)==63.5f);
+        CHECK(!floorHeight(63,{},"minecraft:stone_slab",true));
+        CHECK(!floorHeight(63,{},"minecraft:air",false));
+        CHECK(!floorHeight(63,{},"minecraft:lava",false));
+        CHECK(markLift>0 && markLift<.1f);
+        CHECK(shotRadius(0,false,c)==64 && !shotRadius(0,true,c));
+        for (auto cause:{Cause::Shot,Cause::Blood})
+        {
+            Memory lost{{},200,20,10,Cause::Sight,123};
+            CHECK(lost.remember({{12,64,8},cause,123,32,4,21,140},22,60));
+            CHECK(lost.goal.x==12 && lost.goal.z==8 && lost.cause==cause);
+            CHECK(!lost.remember({{},Cause::Steps,123,12,1,23,140},24,60));
+        }
+    }
+    {
+        // Reproduce the dev.19 saved carrier with the initial five ticks
+        // remaining, five charges and a lost native target behind a barrier.
+        int64_t owner=-4294967295LL;
+        unsigned timer=5;
+        CHECK(!advanceCharge(timer,false) && timer==5);
+        CHECK(!chargeTarget(123,-1,owner,9) && !chargeTarget(owner,-1,owner,65));
+        for (int t=0;t<5;++t)
+            CHECK(advanceCharge(timer,chargeTarget(owner,-1,owner,25))==(t==4));
+        CHECK(timer==0);
+        CHECK(chargeAction(9,true,false,true,true,5,timer)==ChargeAction::Throw);
+        CHECK(chargeAction(9,false,false,true,true,5,0)==ChargeAction::Hold);
+        CHECK(chargeAction(25,false,true,true,true,5,0)==ChargeAction::Wall);
+        CHECK(chargeAction(4,true,true,true,true,5,0)==ChargeAction::Wall);
+        CHECK(chargeAction(9,false,true,false,true,5,0)==ChargeAction::Hold);
+        CHECK(chargeAction(9,false,true,true,false,5,0)==ChargeAction::Hold);
+        CHECK(chargeAction(9,false,true,true,true,0,0)==ChargeAction::Hold);
+        CHECK(chargeAction(9,false,true,true,true,-1,1)==ChargeAction::Hold);
+        CHECK(chargeAction(9,true,false,false,true,-1,0)==ChargeAction::Throw);
+        CHECK(chargeWall("minecraft:dirt",false) && chargeWall("minecraft:stone",false));
+        CHECK(!chargeWall("minecraft:dirt",true) && !chargeWall("minecraft:chest",false));
+        CHECK(!chargeWall("minecraft:bedrock",false) && !chargeWall("minecraft:diamond_ore",false));
+        CHECK(breachDuration("minecraft:dirt",10,c)==0 && !c.hordeBlockBreaking);
+        auto mining=c;
+        mining.hordeBlockBreaking=true;
+        CHECK(breachDuration("minecraft:dirt",0,mining)==15);
+        CHECK(breachDuration("minecraft:stone",0,mining)==0);
+        mining.demolitionTier=2;
+        CHECK(breachDuration("minecraft:stone",0,mining)==45);
+        CHECK(breachDuration("minecraft:oak_door",0,mining)==90);
+        CHECK(!breachDuration("minecraft:chest",0,mining));
+        mining.blockBreakingDay=3;
+        CHECK(!breachDuration("minecraft:dirt",2,mining));
+    }
+    {
         // One first opportunity on Day 0, no debt while a cap/rule blocks
         // the session, no spent credit on a failed location.
         PopulationClock clock;

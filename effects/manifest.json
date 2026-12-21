@@ -4,8 +4,8 @@
     "name": "Undead Apocalypse Effects",
     "description": "Temporary injury marks",
     "uuid": "c69fd45d-d343-46c8-a39c-4c69676d3797",
-    "version": [1, 0, 2],
+    "version": [1, 0, 3],
     "min_engine_version": [1, 26, 60]
   },
-  "modules": [{"type":"resources","uuid":"bcac9e3c-54cc-460e-b36c-89759c24555c","version":[1,0,2]}]
+  "modules": [{"type":"resources","uuid":"bcac9e3c-54cc-460e-b36c-89759c24555c","version":[1,0,3]}]
 }

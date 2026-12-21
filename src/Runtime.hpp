@@ -29,12 +29,18 @@ struct PopulationClock
 {
     // One initial encounter. A failed column cannot spend credit or create a burst.
     double credit=1;
-    uint64_t next=0;
-    bool due(uint64_t tick,double perMinute,bool eligible,std::optional<uint64_t> seed={})
+    uint64_t next=0, lastDelivered=0;
+    bool needsLocal(uint64_t tick,uint64_t time,unsigned nearby,Config const &c) const
+    {
+        return time%24000<12000 && nearby<std::min(c.daytimeLocalMinimum,c.daytimePopulationCap) &&
+               (!lastDelivered || tick-lastDelivered>=20ull*c.daytimeRefillSeconds);
+    }
+    bool due(uint64_t tick,double perMinute,bool eligible,std::optional<uint64_t> seed={},bool replenish=false)
     {
         if (tick<next) return false;
         next=tick+20;
         if (!eligible || perMinute<=0) return false;
+        if (replenish) credit=1;
         if (seed)
         {
             // A successful roll is retained across terrain, filter and cap failures.
@@ -44,7 +50,7 @@ struct PopulationClock
         credit=std::min(1.99,credit+perMinute/60.);
         return credit>=1;
     }
-    void delivered() { credit=std::max(0.,credit-1.); }
+    void delivered(uint64_t tick=0) { credit=std::max(0.,credit-1.); lastDelivered=tick; }
     uint64_t wait(uint64_t now,double rate,bool randomize=false) const
     {
         auto delta=next>now?next-now:0;
@@ -53,6 +59,31 @@ struct PopulationClock
     }
 };
 
+// Only constrain ordinary daytime encounters. Try open ground in the player's
+// field of view first, varying the bearing and falling back to the normal ring.
+inline unsigned nearBand(Config const &c) { return std::min(c.maxSpawn,c.minSpawn+6u); }
+inline bool localOrdinary(Point feet,Point player,Config const &c)
+{
+    auto r=nearBand(c)+4;
+    return std::abs(feet.y-player.y)<=8 && feet.distance2(player)<=r*r;
+}
+inline Point localCandidate(Point player,Point look,uint64_t seed,Config const &c)
+{
+    double arc=(mix(seed)%65536)/65535.*2.-1.;
+    double angle=std::atan2(look.z,look.x)+arc*.88;
+    double radius=c.minSpawn+(nearBand(c)-c.minSpawn)*(.15+.85*(mix(seed+1)%65536)/65535.);
+    return {float(std::floor(player.x+radius*std::cos(angle))+.5),player.y,
+            float(std::floor(player.z+radius*std::sin(angle))+.5)};
+}
+// Aim the two one-actor obstacle checks along the player's horizontal view.
+// The host still validates the floor, occupancy and every player's exclusion zone.
+inline Point obstacleCandidate(Point player,Point look,uint64_t seed,bool demolition)
+{
+    double angle=std::atan2(look.z,look.x)+((mix(seed)%2001)/1000.-1.)*.1;
+    double radius=(demolition?4.:5.)+(mix(seed+1)%1001)/1000.;
+    return {float(std::floor(player.x+radius*std::cos(angle))+.5),player.y,
+            float(std::floor(player.z+radius*std::sin(angle))+.5)};
+}
 inline std::string_view spawnBlocker(bool enabled,bool monsters,bool rule,bool player,unsigned living,unsigned cap)
 {
     if (!enabled) return "natural spawns disabled";
@@ -66,6 +97,10 @@ inline bool liquid(std::string_view id)
 {
     return id=="minecraft:water" || id=="minecraft:flowing_water" || id=="minecraft:lava" || id=="minecraft:flowing_lava";
 }
+inline bool dryCell(std::string_view main,std::string_view extra)
+{
+    return !liquid(main) && !liquid(extra);
+}
 inline bool clearSpace(bool air,std::string_view name,std::string_view extra)
 {
     return !liquid(extra) && (air || name=="minecraft:short_grass" || name=="minecraft:tallgrass" ||
@@ -78,6 +113,16 @@ inline bool usableGround(std::string_view id,bool solid)
         !id.ends_with("carpet") && !id.ends_with("farmland") && !id.ends_with("grass_path") &&
         !id.ends_with("chest") && !id.ends_with("bed") && !id.ends_with("fence_gate");
 }
+inline constexpr float markLift=.035f;
+inline std::optional<float> floorHeight(int y,std::optional<float> collision,std::string_view id,bool solid)
+{
+    if (collision && *collision>y && *collision<=y+1.01f) return collision;
+    // The collision ray can hit tall grass first. Restore full solid support
+    // without guessing a top for partial blocks, water, or a hole.
+    if (usableGround(id,solid) && !id.ends_with("_path") && !id.ends_with("snow_layer"))
+        return float(y)+1.f;
+    return {};
+}
 inline bool scenarioAllowed(std::string_view role,uint64_t day,bool test,Config const &c)
 {
     if (role=="demolition") return c.demolition && (test || day>=c.demolitionDay);
@@ -88,6 +133,43 @@ inline bool scenarioAllowed(std::string_view role,uint64_t day,bool test,Config 
 inline int ammoFor(Config const &c) { return c.demolitionAmmo?int(c.demolitionAmmo):-1; }
 inline bool terrainDamage(Config const &c,bool grief,bool tnt) { return c.demolitionTerrain && grief && tnt; }
 
+enum class ChargeAction { Hold, Throw, Wall };
+inline bool chargeTarget(int64_t id,int64_t native,int64_t owner,float distance2)
+{
+    return (id==native || id==owner) && distance2<=64.f;
+}
+inline bool advanceCharge(unsigned &cooldown,bool eligible)
+{
+    if (!eligible) return false;
+    if (cooldown) --cooldown;
+    return !cooldown;
+}
+inline ChargeAction chargeAction(float d2,bool visible,bool wall,bool terrain,bool tnt,int ammo,unsigned cooldown)
+{
+    if (!tnt || !ammo || cooldown || d2>64.f) return ChargeAction::Hold;
+    if (wall && terrain) return ChargeAction::Wall;
+    return canThrow(d2,visible,ammo,cooldown) ? ChargeAction::Throw : ChargeAction::Hold;
+}
+inline bool breakableDoor(std::string_view id)
+{
+    return id.starts_with("minecraft:") && id.ends_with("_door") && id!="minecraft:iron_door" &&
+           id.find("copper")==std::string_view::npos;
+}
+inline bool breakableGlass(std::string_view id)
+{
+    return id.starts_with("minecraft:") && (id.ends_with("glass") || id.ends_with("glass_pane"));
+}
+inline bool chargeWall(std::string_view id,bool blockEntity)
+{
+    return !blockEntity && (breakableDoor(id) || breakableGlass(id) || demolitionTicks(id,3)>0);
+}
+inline unsigned breachDuration(std::string_view id,uint64_t day,Config const &c)
+{
+    bool door=breakableDoor(id),glass=breakableGlass(id);
+    if ((c.breakDoors && door) || (c.breakGlass && glass)) return c.breachTicks;
+    if (!c.hordeBlockBreaking || day<c.blockBreakingDay) return 0;
+    return door ? 90u : glass ? 9u : demolitionTicks(id,c.demolitionTier);
+}
 inline bool supportContact(int64_t id,Point feet,int64_t other,Point base,unsigned strength,bool baby)
 {
     float dx=feet.x-base.x,dz=feet.z-base.z;

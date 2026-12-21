@@ -30,6 +30,10 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(description='120 sends 1.2 times the original sound volume. Applies live.')
     if key=='volumePercent':
         opt.update(label='Tissou voice volume percent',description='Applies to the Tissou voices on reload. Horde warnings have separate volume.')
+    if key=='daytimeLocalMinimum':
+        opt.update(description='Daytime target for nearby ordinary zombies. Zero uses only the regular rate. Respects the population cap and game rules.')
+    if key=='daytimeRefillSeconds':
+        opt.update(description='Minimum time after a successful encounter before filling a daytime shortage. Regular rolls continue.')
     if key=='randomizeEncounters':
         opt.update(description='After the first encounter, roll once per eligible second using the configured rate. Off uses regular intervals.')
     if key=='randomGainPoints':

@@ -58,6 +58,8 @@ with ZipFile(args.file) as z:
     assert cfg['tissouAudio'] and cfg['emissiveEyes'] and cfg['hordeSound'] and cfg['hordeVolumePercent']==120
     assert cfg['preventSleep'] and cfg['randomizeEncounters'] and cfg['randomGainPoints']==15
     assert cfg['awarenessEndPercent']==125 and set(o['key'] for o in opts)==set(cfg)
+    assert cfg['daytimeLocalMinimum']==2 and cfg['daytimeRefillSeconds']==20
+    assert not cfg['hordeBlockBreaking'] and cfg['demolition'] and cfg['demolitionAmmo']==5
     for opt in opts:
         val=cfg[opt['key']]
         if 'min' in opt:
@@ -70,6 +72,9 @@ with ZipFile(args.file) as z:
         assert fx['description']['identifier']=='ua:'+variant
         assert 'resource_packs/ua_effects/'+fx['description']['basic_render_parameters']['texture']+'.png'==blood_path
         components=fx['components']
+        assert fx['description']['basic_render_parameters']['material']=='particles_blend'
+        assert components['minecraft:particle_lifetime_expression']['max_lifetime']>=1.05
+        assert components['minecraft:emitter_shape_disc']['radius']==0
         bb=components['minecraft:particle_appearance_billboard']
         assert bb['size']==[extent,extent] and bb['facing_camera_mode']=='emitter_transform_xz'
         assert bb['uv']['uv_size']==[64,64] and 'flipbook' not in bb['uv']
