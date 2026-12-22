@@ -1,5 +1,5 @@
 # Release requirements
-See [the parity audit](PARITY.md) and [v1.0.0 regression notes](REGRESSION.md) for the current scope and remaining checks.
+See [the parity audit](PARITY.md) and [v1.0.1 regression notes](REGRESSION.md) for the current scope and remaining checks.
 - Undead Nights parity audit: hordes every 10 days by default, waves, progressive difficulty, elite/demolition variants, climbing, swimming, block destruction, daytime hordes, warnings and sleep restrictions.
 - Zombie Awareness parity audit: blood/scent, sound, light, group alerts, wandering hordes, variable speed and last known positions.
 - TACZ: actual shot events, suppressors, custom gunpacks, impacts, explosions, reloads, configurable noise; no combat changes.

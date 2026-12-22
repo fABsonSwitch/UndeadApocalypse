@@ -44,6 +44,7 @@ struct SpawnLog
     uint64_t attempts=0, accepted=0, lastTick=0;
     int64_t actor=0;
     Point last{};
+    double lastDistance=0;
     std::string rejection="none";
     bool reject(std::string_view why)
     {
@@ -94,21 +95,11 @@ struct PopulationClock
     }
 };
 
-// Only constrain ordinary daytime encounters. Try open ground in the player's
-// field of view first, varying the bearing and falling back to the normal ring.
-inline unsigned nearBand(Config const &c) { return std::min(c.maxSpawn,c.minSpawn+6u); }
+// Count nearby ordinary actors without biasing spawn direction.
 inline bool localOrdinary(Point feet,Point player,Config const &c)
 {
-    auto r=nearBand(c)+4;
+    auto r=c.ordinaryMaxSpawn+4;
     return std::abs(feet.y-player.y)<=8 && feet.distance2(player)<=r*r;
-}
-inline Point localCandidate(Point player,Point look,uint64_t seed,Config const &c)
-{
-    double arc=(mix(seed)%65536)/65535.*2.-1.;
-    double angle=std::atan2(look.z,look.x)+arc*.88;
-    double radius=c.minSpawn+(nearBand(c)-c.minSpawn)*(.15+.85*(mix(seed+1)%65536)/65535.);
-    return {float(std::floor(player.x+radius*std::cos(angle))+.5),player.y,
-            float(std::floor(player.z+radius*std::sin(angle))+.5)};
 }
 // Aim the two one-actor obstacle checks along the player's horizontal view.
 // The host still validates the floor, occupancy and every player's exclusion zone.

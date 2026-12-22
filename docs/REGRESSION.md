@@ -1,4 +1,8 @@
-# v1.0.0 regression checks
+# v1.0.1 regression checks
+
+Automated tests cover separate ordinary and horde distances, cliff and multiplayer exclusions, fixed cave radii, negative coordinates, upgraded settings, and 2,048-member checkpoint round trips. A test harness registers the packaged settings with the ModMenuBE C interface and resets all 95 sliders through the button callback. It checks linked distance endpoints and retained toggle and animation choices. Gameplay checks remain open for spawn distribution, long-range pursuit and the rendered settings screen.
+
+## v1.0.0 baseline
 
 The release retains the gameplay and resources of dev.23. In-game checks on dev.23 confirmed zombie villager appearance and motion, TNT wall damage, the night warning and blocked sleep. The combined vanilla switch and voice playback, Day 30 hand mining and the manual off setting were inconclusive. Multiplayer remains unverified.
 

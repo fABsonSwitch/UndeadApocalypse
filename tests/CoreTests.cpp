@@ -19,8 +19,8 @@ int main()
     check(!h.begin(10, true, c));
     c.interval = 0;
     check(!h.begin(30, true, c));
-    check(spawnBudget(90, c) == 10);
-    check(spawnBudget(100, c) == 0);
+    check(spawnBudget(70, c) == 10);
+    check(spawnBudget(80, c) == 0);
     check(spawnBudget(0, c) == 24);
     for (uint64_t i = 0; i < 1000; ++i)
     {

@@ -96,18 +96,41 @@ int main()
         CHECK(!day.needsLocal(1000,1000,1,custom));
         CHECK(localOrdinary({10,65,10},{0,64,0},c));
         CHECK(!localOrdinary({0,45,0},{0,64,0},c));
-        CHECK(!localOrdinary({40,64,0},{0,64,0},c));
+        CHECK(!localOrdinary({53,64,0},{0,64,0},c));
         Point origin{-.75f,65.f,-15.2f};
+        auto ordinary=spawnRange(c,true,false), horde=spawnRange(c,false,false), cave=spawnRange(c,false,true);
+        CHECK(ordinary.low==32 && ordinary.high==48 && horde.low==70 && horde.high==75);
+        CHECK(cave.low==50 && cave.high==50 && spawnRange(c,true,true).low==32);
+        CHECK(caveTarget(false,85,60) && !caveTarget(true,85,60) && !caveTarget(false,68,60));
+        CHECK(horde.contains({70,-110,0},{}) && horde.contains({75,8,0},{}));
+        CHECK(!horde.contains({69.99f,-120,0},{}) && !horde.contains({75.01f,0,0},{}));
+        CHECK(horde.excludes({71,40,0},{61,180,0}) && !horde.excludes({71,40,0},{1,40,0}));
+        unsigned north=0, fixed=0;
         for (int seed=0;seed<2000;++seed)
         {
-            auto p=localCandidate(origin,{0,0,-1},seed,c);
-            CHECK(p.z<origin.z && localOrdinary(p,origin,c));
-            CHECK(p.distance2(origin)>=18*18 && p.distance2(origin)<25*25);
+            auto p=candidate(origin,seed,ordinary);
+            north+=p.z<origin.z;
+            CHECK(ordinary.contains(p,origin) && localOrdinary(p,origin,c));
+            CHECK(horde.contains(candidate(origin,seed,horde),origin));
+            for (auto circle:{cave,SpawnRange{10,10},SpawnRange{256,256}})
+            {
+                auto q=candidate(origin,seed,circle);
+                if (circle.contains(q,origin) && centered(q.x) && centered(q.z)) ++fixed;
+            }
             auto carrier=obstacleCandidate(origin,{0,0,1},seed,true);
             auto digger=obstacleCandidate(origin,{1,0,0},seed,false);
             CHECK(carrier.z>origin.z+3 && carrier.distance2(origin)<36);
             CHECK(digger.x>origin.x+4 && digger.distance2(origin)<49);
         }
+        CHECK(north>800 && north<1200 && fixed>5800);
+        Point far{70232.25f,70,-45714.f};
+        unsigned hits=0;
+        for (int seed=0;seed<1000;++seed)
+        {
+            auto q=candidate(far,seed,cave);
+            if (cave.contains(q,far) && centered(q.x) && centered(q.z)) ++hits;
+        }
+        CHECK(hits>950);
     }
     {
         CHECK(dryCell("minecraft:grass_block","minecraft:air"));
@@ -535,7 +558,7 @@ int main()
     CHECK(!d.update(t - 1, 0, true, c));
     CHECK(!d.update(t, 0, false, c));
     CHECK(d.update(t, 0, true, c) && d.remaining == 50 && d.wave == 1);
-    CHECK(d.budget(100, c) == 0 && d.budget(99, c) == 1 && d.budget(0, c) == 2);
+    CHECK(d.budget(80, c) == 0 && d.budget(79, c) == 1 && d.budget(0, c) == 2);
     for (int i = 0; i < 50; ++i)
         d.spawned(c);
     CHECK(!d.update(t + 599, 0, true, c) && d.remaining == 0);
@@ -571,12 +594,12 @@ int main()
     CHECK(f.cellCount() <= 512);
     Field scene;
     for (int i = 0; i < 256; i++)
-        scene.emit({candidate({}, i, c), Cause::Shot, i, 64, 4, 0, 2000});
+        scene.emit({candidate({}, i, spawnRange(c,false,false)), Cause::Shot, i, 64, 4, 0, 2000});
     for (int n : {10, 24, 25, 50, 100, 150, 200})
     {
         std::vector<Point> positions;
         for (int j = 0; j < n; ++j)
-            positions.push_back(candidate({}, 1234 + j, c));
+            positions.push_back(candidate({}, 1234 + j, spawnRange(c,false,false)));
         auto start = std::chrono::steady_clock::now();
         int hits = 0;
         for (int tick = 0; tick < 1000; ++tick)

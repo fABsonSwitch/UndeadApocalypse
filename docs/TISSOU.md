@@ -1,6 +1,6 @@
 # Tissou 2.7 visual test guide
 
-**v1.0.0 for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. Both targets use the same bundled resources. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
+**v1.0.1 for Bedrock 1.26.60.5 x64 and LeviLamina 26.60.14.** The ZIP includes the DLL, Tissou skins and voices. Both targets use the same bundled resources. Offline conversion, registry and package checks cannot confirm what Minecraft draws.
 
 ## Bundled animations
 

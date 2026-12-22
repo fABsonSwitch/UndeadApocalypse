@@ -6,6 +6,24 @@ Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close 
 
 Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock 1.2.0-beta.3 supplies gunfire events. Leave **Use Vanilla Skins, Animations & Sounds** off and choose **Better Mob Animations (bundled)** for the four undead families. This is the default for new installations. Existing configurations retain their mode. The optional **Automatic external bridge** uses compatible equipped packs. Rejoin after switching to vanilla, and restart if cached. Other appearance settings require a restart. See [visual checks](TISSOU.md).
 
+### Spawn controls
+
+Open ModMenuBE 0.3.0 and select **UndeadApocalypse → Config**. **General → Reset to Defaults** restores all 95 numeric sliders and cancels a pending performance preset. Switches, animation selection, world day and saved hordes stay intact. Press **Done** and allow about two seconds of game time for the host to reload. The JSON adapter remains available without the native button if the ModMenuBE API is unavailable.
+
+| Tab | Setting | Default | Range |
+|---|---|---:|---:|
+| Hordes | Minimum horde spawn distance | 70 | 10–256 blocks |
+| Hordes | Maximum horde spawn distance | 75 | 10–256 blocks |
+| Hordes | Cave spawn distance | 50 | 10–100 blocks |
+| Hordes | Maximum active horde mobs | 80 | 1–2,048 |
+| Hordes | Horde limit per player | 2,048 | 1–2,048 |
+| Behavior | Minimum ordinary spawn distance | 32 | 10–256 blocks |
+| Behavior | Maximum ordinary spawn distance | 48 | 10–256 blocks |
+
+Distances are horizontal. Moving a slider past its paired limit moves the other endpoint too. Surface hordes include random, scheduled and command waves. Underground hordes use a separate radius when the player has no skylight and is more than 12 blocks below the heightmap. Ordinary encounters keep the same distances from Day 0. Vanilla spawning, eggs and scripted obstacle tests have separate rules. Higher caps can affect performance.
+
+Existing profiles using the old 18–36 horde pair and stock 100 limits upgrade automatically. Custom values are retained within the supported range. Use `/undead spawning status` to check the last spawn distances before mobs walked toward you. The mod rejects unloaded columns and keeps the minimum distance. Increase simulation distance or lower the configured range if no legal sites are loaded.
+
 ### Existing worlds
 
 Back up your world first. Disable the separate Overworld Mob Disabler in the world's behavior packs and reopen the world through the instance that has the client DLL installed. No new world is required. With the built-in filter on, newly spawning hostiles follow the mod's allowlist. Other hostiles already present may remain until they despawn. Choose a non-Peaceful difficulty and enter Survival or Adventure in the Overworld.

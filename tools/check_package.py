@@ -66,6 +66,15 @@ with ZipFile(args.file) as z:
     assert cfg['tissouAudio'] and cfg['emissiveEyes'] and cfg['hordeSound'] and cfg['hordeVolumePercent']==120
     assert cfg['preventSleep'] and cfg['randomizeEncounters'] and cfg['randomGainPoints']==15
     assert cfg['awarenessEndPercent']==125 and set(o['key'] for o in opts)==set(cfg)
+    assert 'licenses/ModMenuBE.txt' in names
+    if read('BUILD.json')['platform']=='client':
+        assert b'ModMenu_GetApi' in dll and b'Reset to Defaults' in dll
+    controls={o['key']:o for o in opts}
+    for key,value,lo,hi in [('minSpawn',70,10,256),('maxSpawn',75,10,256),('caveSpawnDistance',50,10,100),
+                            ('activeCap',80,1,2048),('playerCap',2048,1,2048),
+                            ('ordinaryMinSpawn',32,10,256),('ordinaryMaxSpawn',48,10,256)]:
+        field=controls[key]
+        assert (cfg[key],field['min'],field['max'],field['step'])==(value,lo,hi,1)
     assert cfg['daytimeLocalMinimum']==2 and cfg['daytimeRefillSeconds']==20
     assert cfg['hordeBlockBreaking'] and cfg['blockBreakingDay']==30 and cfg['demolition'] and cfg['demolitionAmmo']==5
     for opt in opts:

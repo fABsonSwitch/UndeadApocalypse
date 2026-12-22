@@ -31,6 +31,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     for path in ('manifest.json',manifest['entry']):
         z.write(src/path,path)
     z.write('icon.png','icon.png')
+    z.write('src/vendor/modmenu/LICENSE','licenses/ModMenuBE.txt')
     for pack in ['ua_effects','ua_audio']:
         z.write('icon.png',f'resource_packs/{pack}/pack_icon.png')
     z.write(menu/'modmenu.json','modmenu.json')

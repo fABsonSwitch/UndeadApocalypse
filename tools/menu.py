@@ -34,6 +34,17 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(label='Spawn independently of doMobSpawning',description='Allow mod encounters and hordes without editing the world rule. Peaceful and population caps still apply.')
     if key=='overworldHostileFilter':
         opt.update(label='Overworld hostile filter',description='Only zombies, zombie villagers, husks, drowned, frostbite, illagers and ravagers may spawn as hostiles. Leaves existing mobs and other dimensions alone.')
+    spawn_labels={
+        'minSpawn': ('Minimum horde spawn distance', 'Blocks from every player for surface hordes. Default 70.'),
+        'maxSpawn': ('Maximum horde spawn distance', 'Surface hordes require loaded terrain in this range. Default 75 blocks.'),
+        'caveSpawnDistance': ('Cave spawn distance', 'Horizontal distance in blocks for underground hordes. Default 50.'),
+        'activeCap': ('Maximum active horde mobs', 'Total loaded horde members across players. Default 80. Large values can reduce performance.'),
+        'playerCap': ('Horde limit per player', 'Additional personal limit within the global cap. Default 2048.'),
+        'ordinaryMinSpawn': ('Minimum ordinary spawn distance', 'Blocks from players for mod encounters, including Day 0. Default 32.'),
+        'ordinaryMaxSpawn': ('Maximum ordinary spawn distance', 'Maximum horizontal range for ordinary encounters. Default 48 blocks.'),
+    }
+    if key in spawn_labels:
+        opt.update(label=spawn_labels[key][0],description=spawn_labels[key][1])
     if key=='firstDay':
         opt.update(label='First scheduled Undead Night',description='Random hordes roll separately starting on Day 0.')
     if key=='daytimeLocalMinimum':

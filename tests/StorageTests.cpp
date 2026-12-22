@@ -1,4 +1,5 @@
 #include "Resources.hpp"
+#include "Menu.hpp"
 #include "MotionRig.hpp"
 #include "Awareness.hpp"
 #include <iostream>
@@ -24,6 +25,87 @@ template <class F> bool rejects(F f)
     {
         return true;
     }
+}
+// Exercise the actual callbacks and the packaged schema without a game process.
+struct MenuProbe
+{
+    struct Numeric { ModMenuGetIntFn get; ModMenuSetIntFn set; void *ctx; int64_t lo,hi; };
+    struct Flag { ModMenuGetBoolFn get; ModMenuSetBoolFn set; void *ctx; };
+    inline static std::map<std::string,Numeric> numbers,choices;
+    inline static std::map<std::string,Flag> flags;
+    inline static ModMenuActionFn click=nullptr,save=nullptr;
+    inline static void *clickData=nullptr,*saveData=nullptr;
+    static ModMenuApi api()
+    {
+        ModMenuApi a{};
+        using Str=char const *;
+        a.version=MODMENU_API_VERSION;
+        a.structSize=sizeof(a);
+        a.beginScreen=[](Str id,Str){return int(std::string_view(id)=="UndeadApocalypse");};
+        a.addCategory=[](Str,Str,Str){return 1;};
+        a.addButton=[](Str,Str,Str label,Str,ModMenuActionFn f,void *p){
+            click=f; clickData=p; return int(std::string_view(label)=="Reset to Defaults");
+        };
+        a.setOnSave=[](Str,ModMenuActionFn f,void *p){ save=f; saveData=p; return 1; };
+        a.addInt=[](Str,Str id,Str,Str,int64_t lo,int64_t hi,ModMenuGetIntFn get,ModMenuSetIntFn set,void *p){
+            numbers[id]={get,set,p,lo,hi}; return 1;
+        };
+        a.addEnum=[](Str,Str id,Str,Str,Str,ModMenuGetIntFn get,ModMenuSetIntFn set,void *p){
+            choices[id]={get,set,p,0,4}; return 1;
+        };
+        a.addBool=[](Str,Str id,Str,Str,ModMenuGetBoolFn get,ModMenuSetBoolFn set,void *p){
+            flags[id]={get,set,p}; return 1;
+        };
+        a.unregister=[](Str){return 1;};
+        return a;
+    }
+};
+int menuRoundTrip(fs::path root,fs::path source)
+{
+    using M=MenuProbe;
+    auto api=M::api();
+    auto file=root/"menu-test.json";
+    auto stock=defaults();
+    auto data=readFile(source/"default-config.json");
+    CHECK(data==stock);
+    auto schema=readFile(source/"modmenu.json");
+    auto &sections=schema.at("config").at("files").at(0).at("sections");
+    writeFile(file,data);
+    SettingsMenu menu;
+    menu.syncLocked(data);
+    CHECK(!menu.attach(nullptr,file,sections));
+    CHECK(menu.attach(&api,file,sections));
+    CHECK(M::click && M::save && M::choices.size()==2);
+    CHECK(M::flags.size()+M::numbers.size()+M::choices.size()==stock.size());
+    auto min=M::numbers.at("minSpawn"), max=M::numbers.at("maxSpawn");
+    min.set(min.ctx,200);
+    CHECK(max.get(max.ctx)==200);
+    max.set(max.ctx,10);
+    CHECK(min.get(min.ctx)==10);
+    auto ordinary=M::numbers.at("ordinaryMaxSpawn");
+    ordinary.set(ordinary.ctx,11);
+    M::save(M::saveData);
+    auto first=parseConfig(readFile(file));
+    CHECK(first.minSpawn==10 && first.maxSpawn==10 && first.ordinaryMinSpawn==11);
+    for (auto &[key,v]:M::numbers) v.set(v.ctx,stock.at(key)==v.lo?v.hi:v.lo);
+    auto flag=M::flags.at("hordeBlockBreaking");
+    auto animation=M::choices.at("animationMode"), preset=M::choices.at("applyPreset");
+    flag.set(flag.ctx,0);
+    animation.set(animation.ctx,2);
+    preset.set(preset.ctx,4);
+    data=readFile(file);
+    data["debug"]=true;
+    data["customMetadata"]="keep";
+    writeFile(file,data);
+    M::click(M::clickData);
+    for (auto &[key,v]:M::numbers) CHECK(v.get(v.ctx)==stock.at(key));
+    CHECK(!flag.get(flag.ctx) && animation.get(animation.ctx)==2 && preset.get(preset.ctx)==0);
+    M::save(M::saveData);
+    stock.update(Json{{"animationMode",2},{"hordeBlockBreaking",false},{"debug",true},{"customMetadata","keep"}});
+    CHECK(readFile(file)==stock && menu.error.empty());
+    menu.detach(&api);
+    std::cout<<M::numbers.size()<<" sliders reset, switches and animation mode preserved\n";
+    return 0;
 }
 int main(int argc, char **argv)
 {
@@ -68,6 +150,7 @@ int main(int argc, char **argv)
         // Work on a copy, including when passed a real installed library.
         auto root=fs::current_path()/"ua-tests"/"round-trip";
         auto src=fs::path(argv[1]);
+        CHECK(menuRoundTrip(root,src.parent_path())==0);
         auto active=clientPath(root,0);
         for (auto &entry:fs::directory_iterator(src))
             if (entry.path().extension()==".template") writeFile(root/"library"/entry.path().filename(),readFile(entry.path()));
@@ -221,6 +304,29 @@ int main(int argc, char **argv)
         return 0;
     }
     auto file = fs::current_path() / "ua-tests" / "checkpoint.json";
+    auto migrated=normalizeSettings(Json{{"minSpawn",18},{"maxSpawn",36},{"activeCap",100},{"playerCap",100},{"debug",true}});
+    CHECK(migrated["debug"] && migrated["minSpawn"]==70 && migrated["maxSpawn"]==75 &&
+          migrated["caveSpawnDistance"]==50 && migrated["activeCap"]==80 && migrated["playerCap"]==2048);
+    migrated.update(Json{{"minSpawn",18},{"maxSpawn",36},{"activeCap",100}});
+    CHECK(normalizeSettings(migrated)==migrated);
+    auto customized=normalizeSettings(Json{{"minSpawn",6},{"maxSpawn",64},{"activeCap",17},{"playerCap",11}});
+    CHECK(customized["minSpawn"]==10 && customized["maxSpawn"]==64 &&
+          customized["activeCap"]==17 && customized["playerCap"]==11);
+    CHECK(rejects([] { parseConfig(Json{{"ordinaryMinSpawn",50},{"ordinaryMaxSpawn",48}}); }));
+    for (auto [name,lo,hi]:{std::tuple{"minSpawn",10,256},{"maxSpawn",10,256},{"caveSpawnDistance",10,100},
+                             {"activeCap",1,2048},{"ordinaryMinSpawn",10,256},{"ordinaryMaxSpawn",10,256}})
+    {
+        Json limits={{"minSpawn",10},{"maxSpawn",256},{"ordinaryMinSpawn",10},{"ordinaryMaxSpawn",256}};
+        for (auto n:{lo,hi}) { limits[name]=n; parseConfig(limits); }
+        for (auto n:{lo-1,hi+1}) { limits[name]=n; CHECK(rejects([&] { parseConfig(limits); })); }
+    }
+    {
+        World large;
+        for (unsigned i=0;i<2048;++i) large.members[i+1]={1,1.f,0,"horde"};
+        CHECK(World::decode("large",large.encode("large")).members.size()==2048);
+        large.members[2049]={1,1.f,0,"horde"};
+        CHECK(rejects([&] { World::decode("large",large.encode("large")); }));
+    }
     auto upgraded = normalizeSettings(Json{{"waveSize",6},{"dynamicSpeedScaling",true}});
     CHECK(upgraded.at("waveSize")==6 && upgraded.at("demolitionAmmo")==5);
     auto preset = normalizeSettings(Json{{"applyPreset",4}});

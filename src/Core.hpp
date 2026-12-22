@@ -29,6 +29,8 @@ struct Config
     bool emissive = true, preserveEyeColors = true;
     AnimationMode animation = AnimationMode::Bundled;
 };
+inline constexpr unsigned maxHordeMembers = 2048;
+inline constexpr unsigned maxTrackedActors = maxHordeMembers + 512;
 struct HordeState
 {
     std::optional<uint64_t> lastStartedDay;

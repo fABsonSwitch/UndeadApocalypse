@@ -50,6 +50,8 @@ inline Config parseConfig(const Json &j)
 #undef NUMBER
     if (c.minSpawn > c.maxSpawn)
         throw std::invalid_argument("minSpawn exceeds maxSpawn");
+    if (c.ordinaryMinSpawn > c.ordinaryMaxSpawn)
+        throw std::invalid_argument("ordinaryMinSpawn exceeds ordinaryMaxSpawn");
     c.animation = static_cast<AnimationMode>(c.animationMode);
     c.emissive = c.emissiveEyes;
     return c;
@@ -65,11 +67,36 @@ inline Json defaults()
     return j;
 }
 
+// The new cave field marks migrated profiles. Keep custom distances and caps.
+inline Json migrateSpawnSettings(Json settings)
+{
+    if (!settings.is_object()) throw std::invalid_argument("Expected configuration object");
+    if (settings.contains("caveSpawnDistance")) return settings;
+    Config stock;
+    if ((!settings.contains("minSpawn") || settings.at("minSpawn")==18) &&
+        (!settings.contains("maxSpawn") || settings.at("maxSpawn")==36))
+    {
+        settings["minSpawn"]=stock.minSpawn;
+        settings["maxSpawn"]=stock.maxSpawn;
+    }
+    else
+    {
+        if (!settings.contains("minSpawn")) settings["minSpawn"]=18;
+        if (!settings.contains("maxSpawn")) settings["maxSpawn"]=36;
+        for (auto key : {"minSpawn","maxSpawn"})
+            if (settings.at(key).is_number_integer() && settings.at(key)>=6 && settings.at(key)<10) settings[key]=10;
+    }
+    if (settings.contains("activeCap") && settings.at("activeCap")==100) settings["activeCap"]=stock.activeCap;
+    if (settings.contains("playerCap") && settings.at("playerCap")==100) settings["playerCap"]=stock.playerCap;
+    settings["caveSpawnDistance"]=stock.caveSpawnDistance;
+    return settings;
+}
+
 // One-shot selection writes ordinary editable fields back to ModMenuBE.
 inline Json normalizeSettings(Json const &settings)
 {
     auto merged = defaults();
-    merged.update(settings);
+    merged.update(migrateSpawnSettings(settings));
     auto preset = parseConfig(merged).applyPreset;
     if (preset)
     {
@@ -183,7 +210,7 @@ struct World
                 std::abs(member.goal[2])>30000000 || std::abs(member.goal[1])>4096)
                 member.recall=0;
         }
-        if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > 500 ||
+        if (d.size > 500 || d.remaining > d.size || d.wave > 30 || w.members.size() > maxHordeMembers ||
             (d.active &&
              (d.end <= d.start || (!d.manual && !d.random && (!d.history.lastStartedDay || *d.history.lastStartedDay < d.start / 24000)))))
             throw std::invalid_argument("Damaged wave checkpoint");

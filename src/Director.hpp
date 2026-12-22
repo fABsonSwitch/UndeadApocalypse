@@ -343,11 +343,57 @@ inline bool safeFloor(std::string_view name, bool full, bool dry, bool exposed, 
            name != "minecraft:soul_campfire" && name != "minecraft:lava";
 }
 
-inline Point candidate(Point center, uint64_t seed, const Config &c)
+// Horizontal distance prevents a cliff or tower from admitting a close column.
+struct SpawnRange
 {
-    double angle = 6.28318530718 * (mix(seed) % 65536) / 65536.;
-    double radius = c.minSpawn + (c.maxSpawn - c.minSpawn) * (mix(seed + 1) % 65536) / 65535.;
-    return {float(std::floor(center.x + radius * std::cos(angle)) + .5), center.y,
-            float(std::floor(center.z + radius * std::sin(angle)) + .5)};
+    unsigned low, high;
+    static double distance2(Point a,Point b)
+    {
+        double x=double(a.x)-b.x, z=double(a.z)-b.z;
+        return x*x+z*z;
+    }
+    bool excludes(Point site,Point player) const { return distance2(site,player)<low*low; }
+    double tolerance(Point player) const
+    {
+        // Bedrock positions use float. Match their precision far from origin.
+        return std::clamp(std::max(std::abs(double(player.x)),std::abs(double(player.z)))/8388608.,.001,.5);
+    }
+    bool contains(Point site,Point player) const
+    {
+        // Fixed-radius circles allow sub-block rounding only on the outer edge.
+        double limit=high+(low==high?tolerance(player):0.);
+        return !excludes(site,player) && distance2(site,player)<=limit*limit;
+    }
+};
+inline SpawnRange spawnRange(Config const &c,bool ordinary,bool cave)
+{
+    if (ordinary) return {c.ordinaryMinSpawn,c.ordinaryMaxSpawn};
+    if (cave) return {c.caveSpawnDistance,c.caveSpawnDistance};
+    return {c.minSpawn,c.maxSpawn};
+}
+inline bool caveTarget(bool sky,int surfaceY,int feetY)
+{
+    return !sky && surfaceY>feetY+12;
+}
+inline bool centered(float x)
+{
+    return std::abs(x-std::floor(x)-.5f)<=.18f;
+}
+inline Point candidate(Point center, uint64_t seed, SpawnRange range)
+{
+    // For equal endpoints sample the circle inside the cleared column, with
+    // space for the mob's width. The host checks the final position again.
+    Point p{};
+    for (unsigned i=0;i<40;++i,seed+=2)
+    {
+        double angle = 6.28318530718 * (mix(seed) % 65536) / 65536.;
+        double radius = range.low + (range.high-range.low)*(mix(seed+1)%65536)/65535.;
+        if (range.low==range.high) radius+=range.tolerance(center)*.5;
+        double x=center.x+radius*std::cos(angle), z=center.z+radius*std::sin(angle);
+        if (range.low!=range.high) { x=std::floor(x)+.5; z=std::floor(z)+.5; }
+        p={float(x),center.y,float(z)};
+        if (centered(p.x) && centered(p.z) && range.contains(p,center)) break;
+    }
+    return p;
 }
 } // namespace undead

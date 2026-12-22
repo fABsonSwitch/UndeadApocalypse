@@ -4,6 +4,9 @@
 #include <ll/api/memory/Hook.h>
 #include "Resources.hpp"
 #include "Storage.hpp"
+#ifndef UA_SERVER
+#include "Menu.hpp"
+#endif
 #include <deque>
 #include <charconv>
 #include <chrono>
@@ -219,9 +222,10 @@ struct Session
     struct Receipt { Id id; uint64_t due; };
     std::deque<Receipt> receipts;
     unsigned earlyLoss=0,retained=0,callbacks=0;
-    bool confirm(SpawnLog &log,Id id,Point pos)
+    bool confirm(SpawnLog &log,Id id,Point pos,Point origin)
     {
         if (receipts.size()<512) receipts.push_back({id,tick+4});
+        log.lastDistance=std::sqrt(SpawnRange::distance2(pos,origin));
         return log.accept(id,pos,tick);
     }
     PopulationClock population;
@@ -241,7 +245,7 @@ struct Session
     std::unordered_map<Id, uint64_t> absent;
     void track(Id key)
     {
-        if (queue.size() < 2048 && brains.try_emplace(key).second)
+        if (queue.size() < maxTrackedActors && brains.try_emplace(key).second)
             queue.push_back(key);
     }
     void save()
@@ -279,6 +283,9 @@ class Host
     ll::mod::NativeMod &mod = *ll::mod::NativeMod::current();
     std::vector<ListenerPtr> listeners;
     std::unique_ptr<Session> world;
+#ifndef UA_SERVER
+    SettingsMenu settingsMenu;
+#endif
     Config cfg;
     bool failed = false;
     bool bundledScream = false;
@@ -315,15 +322,23 @@ class Host
     }
     void config()
     {
+#ifndef UA_SERVER
+        std::unique_lock menuLock(settingsMenu.mutex);
+        if (!settingsMenu.error.empty())
+        {
+            mod.getLogger().warn("ModMenuBE settings save failed: {}",settingsMenu.error);
+            settingsMenu.error.clear();
+        }
+#endif
         auto path = mod.getConfigDir() / "config.json";
         if (!fs::exists(path))
             writeFile(path, defaults());
         auto stamp = fs::last_write_time(path);
         if (stamp == configTime)
             return;
-        auto settings = readFile(path);
+        auto original = readFile(path);
+        auto settings = migrateSpawnSettings(original);
         auto next = parseConfig(settings);
-        auto original = settings;
         if (!settings.contains("dynamicSpeedScaling"))
         {
             // Migrate the old stock preset as a unit. Preserve edited profiles.
@@ -344,6 +359,10 @@ class Host
             writeFile(path, merged);
             stamp = fs::last_write_time(path);
         }
+#ifndef UA_SERVER
+        settingsMenu.syncLocked(merged);
+        menuLock.unlock();
+#endif
         configError.clear();
         cfg = next;
         startup.vanillaSkins=cfg.vanillaSkins;
@@ -945,7 +964,7 @@ class Host
         }
     }
 
-    bool spawn(Player &target, std::vector<Player *> const &players, bool natural = false, bool benchmark = false, bool facePlayerView = false)
+    bool spawn(Player &target, bool natural = false, bool benchmark = false, bool facePlayerView = false)
     {
         auto &w = *world;
         auto &level = target.getLevel();
@@ -955,24 +974,39 @@ class Host
         auto &log=benchmark?w.demo:natural?w.ambient:w.horde;
         ++log.attempts;
         const bool controlled=benchmark && managedScenario(w.scenario);
-        auto distances=cfg;
+        auto feet=target.getFeetBlockPos();
+        bool cave=!controlled && !natural &&
+                  caveTarget(region.canSeeSky(feet),region.getHeightmapPos(feet).y,feet.y);
+        auto distances=spawnRange(cfg,natural,cave);
         if (controlled)
-        {
-            distances.minSpawn=w.scenario=="demolition"?3:4;
-            distances.maxSpawn=w.scenario=="demolition"?6:10;
-        }
-        bool preferLocal=facePlayerView && natural && !benchmark;
+            distances=w.scenario=="demolition"?SpawnRange{3,6}:SpawnRange{4,10};
         bool obstacleTest=facePlayerView && controlled && (w.scenario=="demolition" || w.scenario=="breaking");
-        auto p=preferLocal ? localCandidate(origin,point(target.getViewVector(1.f)),seed,distances) :
-               obstacleTest ? obstacleCandidate(origin,point(target.getViewVector(1.f)),seed,w.scenario=="demolition") :
+        auto p=obstacleTest ? obstacleCandidate(origin,point(target.getViewVector(1.f)),seed,w.scenario=="demolition") :
                               candidate(origin,seed,distances);
+        if (!centered(p.x) || !centered(p.z) || !distances.contains(p,origin))
+            return log.reject("outside spawn radius");
+        // Include non-targets such as creative players. Only the caller of a
+        // controlled obstacle test has a shorter exclusion distance.
+        auto nearOtherPlayer=[&](Point site) {
+            bool tooClose=false;
+            level.forEachPlayer([&](Player &other) {
+                if (&other!=&target && overworld(other) && other.isAlive() && !other.isSpectator())
+                {
+                    auto range=controlled?spawnRange(cfg,false,false):distances;
+                    tooClose|=range.excludes(site,point(other.getFeetPos()));
+                }
+                return !tooClose;
+            });
+            return tooClose;
+        };
+        if (nearOtherPlayer(p)) return log.reject("inside player exclusion radius");
         int x=int(std::floor(p.x)),z=int(std::floor(p.z)),cy=int(std::floor(p.y));
-        if (!region.hasChunksAt(BlockPos{x,cy,z},0,false)) return log.reject("unloaded column");
+        if (!region.hasChunksAt(BlockPos{x,cy,z},0,false)) return log.reject("unloaded column - check simulation distance or spawn range");
         // Work from the terrain down. A heightmap may point at foliage, a roof or
         // the first air cell. Do not demand direct skylight under a tree.
         int top=region.getHeightmapPos(BlockPos{x,cy,z}).y;
-        bool outdoor=region.canSeeSky(target.getFeetBlockPos()) || controlled || natural;
-        int high=std::min(318,cy+24),low=std::max(-63,cy-32);
+        bool outdoor=!cave;
+        int high=std::min(318,cy+(cave?8:24)),low=std::max(-63,cy-(cave?8:32));
         if (outdoor && top>=low && top<=high) high=std::min(high,top+2);
         auto const &v=controlled?variants.at(w.scenario=="demolition"?2:0):
                       natural?variants.front():choose(variants,w.day(),seed+5);
@@ -999,19 +1033,10 @@ class Host
                 }
                 if (covered || top>y+18) { why="covered cave or roof"; continue; }
             }
+            if (cave && (top<=y+2 || region.canSeeSky(BlockPos{x,y+1,z})))
+            { why="no covered cave floor"; continue; }
             p.y=float(y);
-            if (!controlled && p.distance2(origin)>cfg.maxSpawn*cfg.maxSpawn)
-                return log.reject("outside spawn radius");
-            for (auto *a:players)
-            {
-                float radius=controlled && a==&target?float(distances.minSpawn):float(cfg.minSpawn);
-                if (point(a->getFeetPos()).distance2(p)<radius*radius)
-                    return log.reject("inside player exclusion radius");
-            }
             if (obstacleTest && std::abs(p.y-origin.y)>1.25f) return log.reject("test column at different height");
-            if (preferLocal && (!localOrdinary(p,origin,cfg) ||
-                !target.canSee(Vec3{p.x,p.y+1.4f,p.z},ShapeType::Collision)))
-                return log.reject("nearby column out of sight");
             Vec3 pos{p.x,p.y,p.z};
             for (Actor *occupant:region.fetchEntities(nullptr,AABB{{p.x-.35f,p.y,p.z-.35f},{p.x+.35f,p.y+1.98f,p.z+.35f}},true,false))
                 if (occupant && occupant->isAlive()) return log.reject("occupied spawn box");
@@ -1021,6 +1046,9 @@ class Host
             auto key = uid(*mob);
             if (mob->mRemoved) { w.forget(key); return log.reject("removed on spawn, check mob filters"); }
             auto discard=[&](std::string_view reason){ w.forget(key); mob->remove(); return log.reject(reason); };
+            p=point(mob->getFeetPos());
+            if (!distances.contains(p,origin) || ((p.x!=pos.x || p.z!=pos.z) && nearOtherPlayer(p)))
+                return discard("spawn position adjusted outside radius");
             if (!mob->isAlive() || !zombie(*mob) || removeBaby(*mob, cfg))
             {
                 return discard(!mob->isAlive()?"spawn removed":!zombie(*mob)?"unexpected actor type":"baby excluded");
@@ -1039,7 +1067,7 @@ class Host
                 w.track(key);
                 if (!w.brains.contains(key)) return discard("tracking capacity");
                 if (benchmark) w.testActors.push_back(key);
-                return w.confirm(log,key,p);
+                return w.confirm(log,key,p,origin);
             }
             if (!mob->addTag("ua_horde") && !mob->hasTag("ua_horde"))
             {
@@ -1078,7 +1106,7 @@ class Host
             mob->setTarget(&target);
             brain.pursuing=true;
             w.dirty=true;
-            return w.confirm(log,key,p);
+            return w.confirm(log,key,p,origin);
         }
         return log.reject(why);
     }
@@ -1392,10 +1420,12 @@ class Host
                 auto id = uid(*player);
                 nativePlayer |= a->mTargetId->rawID == id;
                 float d = p.distance2(point(player->getFeetPos()));
-                if (d > cfg.simulationRadius * cfg.simulationRadius) continue;
+                bool assigned=managed && id==member->second.owner;
+                auto radius=assigned?std::max({cfg.simulationRadius,cfg.maxSpawn+12,cfg.caveSpawnDistance+12}):cfg.simulationRadius;
+                if (d > radius*radius) continue;
                 nearby = true;
                 targetPresent |= id == b.lastTarget;
-                if (managed && id==member->second.owner) owner=player;
+                if (assigned) owner=player;
                 if (d >= best) continue;
                 if (exposed(d,sight(*player,!managed),true,[&]{return a->canSee(player->getHeadPos(),ShapeType::Collision);}))
                 {
@@ -1406,7 +1436,7 @@ class Host
             if (!targetPresent) { b.lastTarget=-1; b.seenTargetUntil=0; }
             // Java horde members can pursue an assigned player without a sight
             // check. Never relay that player's hidden position to ordinary mobs.
-            bool rally=!visible && owner && managed && p.distance2(point(owner->getFeetPos()))<=cfg.sightRadius*cfg.sightRadius;
+            bool rally=!visible && owner && managed;
             if (rally) { visible=owner; best=p.distance2(point(owner->getFeetPos())); }
             if (!nearby)
             {
@@ -1451,8 +1481,8 @@ class Host
                     {
                         ++paths;
                         auto &mob=static_cast<Mob &>(*a);
-                        bool moved = managed && goal.y>p.y+1.25f ?
-                            approach(mob,*nav,p,goal,b.failedPaths>=2) : nav->mNavigation.get()->moveTo(*nav,mob,*visible,1.f);
+                        bool moved = managed && (goal.y>p.y+1.25f || best>32*32) ?
+                            approach(mob,*nav,p,goal,b.failedPaths) : nav->mNavigation.get()->moveTo(*nav,mob,*visible,1.f);
                         if (moved)
                             ++w.acceptedPaths;
                         else ++w.rejectedPaths;
@@ -1833,6 +1863,12 @@ class Host
     {
         return std::to_string(int(std::floor(p.x)))+","+std::to_string(int(std::floor(p.y)))+","+std::to_string(int(std::floor(p.z)));
     }
+    static std::string spawnDistance(SpawnLog const &entry)
+    {
+        if (!entry.accepted) return "none";
+        auto tenths=std::lround(entry.lastDistance*10);
+        return std::to_string(tenths/10)+"."+std::to_string(tenths%10)+" blocks";
+    }
     void population(Level &level,std::vector<Player *> const &players)
     {
         auto &w=*world;
@@ -1849,7 +1885,8 @@ class Host
             for (size_t n=0;n<players.size();++n)
             {
                 auto q=point(players[n]->getFeetPos());
-                if (std::abs(p.y-q.y)>24 || p.distance2(q)>cfg.simulationRadius*cfg.simulationRadius) continue;
+                auto radius=std::max(cfg.simulationRadius,cfg.ordinaryMaxSpawn+4);
+                if (std::abs(p.y-q.y)>32 || SpawnRange::distance2(p,q)>radius*radius) continue;
                 if (!counted)
                 {
                     auto &region=a->getDimensionBlockSource();
@@ -1891,23 +1928,22 @@ class Host
         if (!immediate) ++w.turn;
         for (unsigned n=0;n<budget;++n)
         {
-            bool local=time%24000<12000 && (n<budget/2 || (budget==1 && w.tick/20%2==0));
-            auto *target=players[(chosen+(local || immediate ? 0 : n))%players.size()];
-            if (!spawn(*target,players,true,false,local)) continue;
+            auto *target=players[(chosen+(immediate?0:n))%players.size()];
+            if (!spawn(*target,true)) continue;
             ++w.living;
             w.population.delivered(w.tick);
             if (immediate) ++w.manualCreated;
             else if (time%24000<12000) ++w.daytimeCreated;
             else ++w.nightCreated;
             if (w.ambient.accepted==1)
-                mod.getLogger().info("First ordinary spawn day={} forced={} local={} attempts={}",w.day(),immediate,local,w.ambient.attempts);
+                mod.getLogger().info("First ordinary spawn day={} forced={} position={} attempts={}",w.day(),immediate,coords(w.ambient.last),w.ambient.attempts);
             return true;
         }
         return false;
     }
 
     // Count loaded members only. Keep unavailable ids for reattachment but
-    // never let a save exceed its 500-member schema bound.
+    // never let a save exceed its checkpoint capacity.
     unsigned countMembers(Level &level,std::unordered_map<Id,unsigned> &owners)
     {
         unsigned loaded=0;
@@ -1928,7 +1964,7 @@ class Host
         if (players.empty()) { w.lastHorde="no eligible players"; return false; }
         std::unordered_map<Id,unsigned> counts;
         auto limit=d.budget(countMembers(level,counts),cfg);
-        if (!limit || w.state.members.size()>=500)
+        if (!limit || w.state.members.size()>=maxHordeMembers)
         {
             w.lastHorde="horde population cap";
             w.nextDelivery=w.tick+10;
@@ -1936,7 +1972,7 @@ class Host
         }
         auto before=d.successes;
         unsigned tries=immediate?std::max(16u,cfg.spawnAttempts):cfg.spawnAttempts;
-        for (unsigned n=0;n<tries && limit && w.state.members.size()<500;++n)
+        for (unsigned n=0;n<tries && limit && w.state.members.size()<maxHordeMembers;++n)
         {
             Player *p=nullptr;
             for (size_t i=0;i<players.size();++i)
@@ -1946,7 +1982,7 @@ class Host
             }
             if (!p) { w.lastHorde="per-player horde cap"; break; }
             ++d.attempts;
-            if (!spawn(*p,players)) { w.lastHorde=w.horde.rejection; continue; }
+            if (!spawn(*p)) { w.lastHorde=w.horde.rejection; continue; }
             --limit;
             ++counts[uid(*p)];
             bool nightMessage=d.needsNightMessage(cfg);
@@ -2154,12 +2190,12 @@ class Host
                 std::unordered_map<Id,unsigned> owners;
                 auto live=countMembers(*level,owners);
                 if (managedScenario(name) && (live+count>cfg.activeCap || owners[uid(*players.front())]+count>cfg.playerCap ||
-                    w.state.members.size()+count>500)) return out.error("Horde cap. Clear previous tests first");
-                if (w.testActors.size()+count>200 || w.brains.size()+count>2048) return out.error("Test capacity. Use /undead performance cleanup");
+                    w.state.members.size()+count>maxHordeMembers)) return out.error("Horde cap. Clear previous tests first");
+                if (w.testActors.size()+count>200 || w.brains.size()+count>maxTrackedActors) return out.error("Test capacity. Use /undead performance cleanup");
                 w.scenario=name;
                 unsigned made=0;
                 for (unsigned i=0;i<(count==1?20:40) && made<count;++i)
-                    if (spawn(*players.front(),players,true,true,count==1 && i<12)) ++made;
+                    if (spawn(*players.front(),true,true,count==1 && i<12)) ++made;
                 w.lastTest=name+" created "+std::to_string(made)+"/"+std::to_string(count);
                 if (made<count) return out.error(w.lastTest+" | "+w.demo.rejection+" | /undead performance cleanup");
                 auto id=w.demo.actor;
@@ -2287,6 +2323,10 @@ class Host
                 (cfg.randomizeEncounters?" | next check ":" | next ")+(w.blocked.empty()?std::to_string(w.population.wait(w.tick,rate,cfg.randomizeEncounters))+" ticks":w.blocked));
             out.success(std::string(cfg.independentSpawning?"Independent encounters":"Follow doMobSpawning")+
                 (cfg.overworldHostileFilter?" | Overworld filter on":" | Overworld filter off"));
+            out.success("Ordinary "+std::to_string(cfg.ordinaryMinSpawn)+"-"+std::to_string(cfg.ordinaryMaxSpawn)+
+                " | horde "+std::to_string(cfg.minSpawn)+"-"+std::to_string(cfg.maxSpawn)+
+                " | cave "+std::to_string(cfg.caveSpawnDistance)+" blocks | active cap "+std::to_string(cfg.activeCap));
+            out.success("Last distance at spawn | ordinary "+spawnDistance(a)+" | horde "+spawnDistance(w.horde));
             if (w.earlyLoss) out.success("New actors missing after 4 ticks (all roles) "+std::to_string(w.earlyLoss)+" | check external mob filters");
             out.success("Day "+std::to_string(w.daytimeCreated)+" | night "+std::to_string(w.nightCreated)+
                 " | forced "+std::to_string(w.manualCreated)+" | nearby "+std::to_string(w.nearbyOrdinary.empty()?0:w.nearbyOrdinary.front())+
@@ -2651,7 +2691,7 @@ class Host
         if (w.tick>=w.population.next) encounter(level,players,false);
         if (w.tick >= w.testDeadline) w.testPending = 0;
         if (monsters && w.testPending && !players.empty() && (!w.throttled || w.tick%5==0) && w.brains.size() < cfg.activeCap &&
-            spawn(*players[w.turn++ % players.size()], players, true, true)) --w.testPending;
+            spawn(*players[w.turn++ % players.size()], true, true)) --w.testPending;
         think(level, players);
         demolitionTick(level,players);
         if (!players.empty()) climb(level, w.day());
@@ -2893,12 +2933,28 @@ class Host
                 name=="minecraft:hopper" || name.ends_with("fence_gate")))
                 noise(e.self(), center(e.blockPos()), Cause::Break, cfg.sprintRadius, 2);
         });
+#ifndef UA_SERVER
+        try
+        {
+            if (auto api=modMenuApi())
+            {
+                auto schema=readFile(mod.getModDir()/"modmenu.json");
+                bool ready=settingsMenu.attach(api,mod.getConfigDir()/"config.json",
+                    schema.at("config").at("files").at(0).at("sections"));
+                mod.getLogger().info("ModMenuBE native slider reset available={}",ready);
+            }
+        }
+        catch (std::exception const &e) { mod.getLogger().warn("Using JSON settings menu: {}",e.what()); }
+#endif
         weapons();
         mod.getLogger().info("TACZ events attached={} missing listeners={}",taczEvents,missingEvents);
         return true;
     }
     bool disable()
     {
+#ifndef UA_SERVER
+        settingsMenu.detach(modMenuApi());
+#endif
         for (auto &p : listeners)
             EventBus::getInstance().removeListener(p);
         listeners.clear();
