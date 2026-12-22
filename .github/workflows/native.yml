@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.1-dev.{0}', github.run_number) }}
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.3-dev.{0}', github.run_number) }}
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true
@@ -99,70 +99,3 @@ jobs:
           gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip --target "$GITHUB_SHA" --title "fABs Undead Apocalypse $VERSION" "${flags[@]}"
           gh release download "$VERSION" --dir published --pattern '*.zip'
           (cd published && sha256sum -c ../*.sha256)
-  preserve-rollback:
-    # One-time transition. Only these specific old prerelease records may be
-    # retired, after publish verified both stable downloads. Never delete tags.
-    needs: publish
-    if: github.repository == 'fABsonSwitch/UndeadApocalypse' && github.ref == 'refs/tags/v1.0.1'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Restore tested dev.23 and retire superseded prereleases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: python
-        run: |
-          import hashlib, json, os, pathlib, subprocess
-
-          def gh(*args):
-              return subprocess.check_output(['gh', *args])
-
-          path = 'repos/' + os.environ['GH_REPO']
-          def api(suffix):
-              return json.loads(gh('api', path + suffix))
-
-          def require(condition, msg):
-              if not condition:
-                  raise SystemExit(msg)
-
-          tag = 'v0.1.0-dev.23'
-          names = ['fABs-Undead-Apocalypse-' + p + '-x64-Windows.zip' for p in ('Client','Server')]
-          expected = dict(zip(names, [
-              '8fb1b05c0d04f76c12b93ab366bc734b22c89ade12c433660e9fd2be95563fef',
-              '7016b2336103c3450fd8c3f0fcdd7945c8369d3f2e0da6c8616c3caa0dfb3e73'
-          ]))
-          latest = api('/releases/latest')
-          require(latest['tag_name']=='v1.0.1' and not latest['prerelease'] and not latest['draft']
-                  and sorted(a['name'] for a in latest['assets'])==names, 'Check the stable downloads')
-          require(api('/git/ref/tags/'+tag)['object']['sha']=='b420ce757a84d2705795213289850f943cf52c52',
-                  'Rollback tag changed')
-          def download(version, folder):
-              gh('release','download',version,'--dir',folder,'--pattern','*.zip')
-              files = sorted(pathlib.Path(folder).glob('*.zip'))
-              require({f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in files}==expected,
-                      'Rollback bytes do not match dev.23')
-              return [str(f) for f in files]
-
-          if not any(r['tag_name']==tag for r in api('/releases?per_page=100')):
-              zips = download('v1.0.0','original')
-              gh('release','create',tag,*zips,'--verify-tag','--prerelease','--latest=false',
-                 '--title','fABs Undead Apocalypse '+tag,
-                 '--notes','Rollback copy of the exact dev.23 client and server tested before v1.0.0.')
-          rollback = api('/releases/tags/'+tag)
-          require(rollback['prerelease'] and not rollback['draft'], 'Check the rollback release')
-          download(tag,'verified')
-          previous = {5:490147853,6:490161715,7:490198599,8:490234366,11:490256248,
-                      12:490276732,13:490312163,14:490505783,15:490519893,16:491148050,
-                      17:491191245,18:491269825,19:491354041,20:491514627,21:491655964}
-          releases = {r['id']:r for r in api('/releases?per_page=100')}
-          for number, ident in previous.items():
-              if ident not in releases:
-                  continue
-              suffix = '/releases/'+str(ident)
-              r = api(suffix)
-              require(r['prerelease'] and not r['draft'] and r['tag_name']=='v0.1.0-dev.'+str(number),
-                      'Release changed. Stopping before removing '+str(ident))
-              gh('api','--method','DELETE',path+suffix)
-              print('Retired',r['tag_name'])

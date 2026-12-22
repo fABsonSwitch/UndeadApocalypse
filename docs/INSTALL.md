@@ -2,6 +2,12 @@
 
 Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close the game or stop the server before updating. Back up the existing mod folder outside `mods`. Extract the matching ZIP into an empty `mods/UndeadApocalypse` directory with `manifest.json` beside `UndeadApocalypse.dll`. Restore only `config` and `data`. A clean install creates its configuration on first load.
 
+## Package installation
+
+The package ID is `github.com/fABsonSwitch/UndeadApocalypse`. LeviLauncher selects the Windows client. In an existing compatible Windows server workspace, use `lip install github.com/fABsonSwitch/UndeadApocalypse` and complete the dedicated server resource steps below.
+
+If switching from a manual install, close the game or server, move the old mod directory outside `mods`, then install the package. Restore the backed-up `config` and `data` folders. The package declares both directories for preservation during updates.
+
 ## Client and locally hosted worlds
 
 Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock 1.2.0-beta.3 supplies gunfire events. Leave **Use Vanilla Skins, Animations & Sounds** off and choose **Better Mob Animations (bundled)** for the four undead families. This is the default for new installations. Existing configurations retain their mode. The optional **Automatic external bridge** uses compatible equipped packs. Rejoin after switching to vanilla, and restart if cached. Other appearance settings require a restart. See [visual checks](TISSOU.md).

@@ -18,6 +18,10 @@ A gunshot can bring a crowd to your door. A blood trail can give away your escap
 
 ## Start playing
 
+**LeviLauncher** · Once the Marketplace listing is approved, search for **fABs Undead Apocalypse** on a compatible Windows instance. For manual installation, choose the matching ZIP below.
+
+**Dedicated server** · In a compatible server workspace, run `lip install github.com/fABsonSwitch/UndeadApocalypse`. Follow the [resource setup](docs/INSTALL.md#dedicated-server). Use one installation method per instance.
+
 | Where you play | Download | Installation |
 | --- | --- | --- |
 | Single-player or a world hosted in LeviLauncher | [Client ZIP](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Client-x64-Windows.zip) | Extract into your instance’s `mods/UndeadApocalypse` folder. |

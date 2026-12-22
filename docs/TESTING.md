@@ -1,8 +1,8 @@
-# fABs Undead Apocalypse v1.0.1 checks
+# fABs Undead Apocalypse v1.0.2 checks
 
 Use a disposable Normal Survival Overworld with commands. TNT and breaking can damage builds. Disable the separate Overworld Mob Disabler and leave the built-in filter on. See [regression notes](REGRESSION.md) for confirmed results and open checks.
 
-- [ ] **Start** — Run `/undead diagnose` twice. Look for v1.0.1, advancing ticks, eligible players and no suspension.
+- [ ] **Start** — Run `/undead diagnose` twice. Look for v1.0.2, advancing ticks, eligible players and no suspension.
 - [ ] **Day 0** — Before using spawn commands, check `/undead spawning status` outdoors. Check again after 20–40 seconds. Look for daytime creations at 70–75 blocks. Change a distance and volume slider, press **General → Reset to Defaults → Done**, wait two seconds and check ranges and retained switches. Forced spawns have their own counter.
 - [ ] **Skins, motion and voices** — Check `/undead animation status` for Better Mob Animations. Try `/undead visual test emissive` in darkness. Watch a walking zombie, attacking husk, swimming drowned and zombie villager. Leave the built-in filter on. Face a clear flat area and use `/undead visual spawn zombie_villager 1`. Check the clothing, walking, footsteps and voice. Tissou supplies no separate glowing-eye mask for this mob. Look for complete bodies, different skins and lit details. Switch **Use Vanilla Skins, Animations & Sounds** on, rejoin, check ordinary voices and models, then restore off. `/undead assets status` should show merged 7 → 4 → 7. Restart if cached.
 - [ ] **Stealth** — With no horde or fresh cues, crouch on wool outside contact distance. An ordinary zombie should lose live tracking. Approach in clear sight and aim at it with `/undead awareness inspect`.

@@ -1,0 +1,33 @@
+format = 4
+id = "github.com/fABsonSwitch/UndeadApocalypse"
+version = "1.0.2"
+
+[info]
+name = "fABs Undead Apocalypse"
+description = "Survive daytime zombies, wandering hordes and scheduled Undead Nights. Zombies follow blood and noise, climb walls and carry TNT. Choose Tissou or vanilla visuals."
+tags = ["mobs", "adventure", "challenging"]
+logo = "https://raw.githubusercontent.com/fABsonSwitch/UndeadApocalypse/main/icon.png"
+
+[[variants.""]]
+side = "server"
+platform = "win-x64"
+preserve = ["mods/UndeadApocalypse/config/", "mods/UndeadApocalypse/data/"]
+
+[variants."".deps]
+"github.com/LiteLDev/LeviLamina" = "26.60.14"
+
+[[variants."".assets]]
+type = "mcmod"
+urls = ["https://{{id}}/releases/download/v{{version}}/fABs-Undead-Apocalypse-Server-x64-Windows.zip"]
+
+[[variants.""]]
+side = "client"
+platform = "win-x64"
+preserve = ["mods/UndeadApocalypse/config/", "mods/UndeadApocalypse/data/"]
+
+[variants."".deps]
+"github.com/LiteLDev/LeviLamina" = "26.60.14"
+
+[[variants."".assets]]
+type = "mcmod"
+urls = ["https://{{id}}/releases/download/v{{version}}/fABs-Undead-Apocalypse-Client-x64-Windows.zip"]
