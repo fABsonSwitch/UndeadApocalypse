@@ -978,7 +978,8 @@ class Host
         auto feet=target.getFeetBlockPos();
         bool cave=!controlled &&
                   caveTarget(region.canSeeSky(feet),region.getHeightmapPos(feet).y,feet.y);
-        auto distances=spawnRange(cfg,cave);
+        const unsigned chunks=level.getChunkTickRange();
+        auto distances=effectiveSpawnRange(cfg,cave,chunks);
         if (controlled)
             distances=w.scenario=="demolition"?SpawnRange{3,6}:SpawnRange{4,10};
         bool obstacleTest=facePlayerView && controlled && (w.scenario=="demolition" || w.scenario=="breaking");
@@ -994,7 +995,7 @@ class Host
             level.forEachPlayer([&](Player &other) {
                 if (&other!=&target && overworld(other) && other.isAlive() && !other.isSpectator())
                 {
-                    auto range=controlled?spawnRange(cfg,false):distances;
+                    auto range=controlled?effectiveSpawnRange(cfg,false,chunks):distances;
                     tooClose|=range.excludes(site,point(other.getFeetPos()));
                 }
                 return !tooClose;
@@ -1038,6 +1039,8 @@ class Host
             if (cave && (top<=y+2 || region.canSeeSky(BlockPos{x,y+1,z})))
             { why="no covered cave floor"; continue; }
             p.y=float(y);
+            if (!controlled && !insideDespawnBuffer(p,origin,chunks))
+            { why="outside simulation distance buffer"; continue; }
             if (obstacleTest && std::abs(p.y-origin.y)>1.25f) return log.reject("test column at different height");
             Vec3 pos{p.x,p.y,p.z};
             for (Actor *occupant:region.fetchEntities(nullptr,AABB{{p.x-.35f,p.y,p.z-.35f},{p.x+.35f,p.y+1.98f,p.z+.35f}},true,false))
@@ -1049,7 +1052,7 @@ class Host
             if (mob->mRemoved) { w.forget(key); return log.reject("removed on spawn, check mob filters"); }
             auto discard=[&](std::string_view reason){ w.forget(key); mob->remove(); return log.reject(reason); };
             p=point(mob->getFeetPos());
-            if (!distances.contains(p,origin) || ((p.x!=pos.x || p.z!=pos.z) && nearOtherPlayer(p)))
+            if (!distances.contains(p,origin) || (!controlled && !insideDespawnBuffer(p,origin,chunks)) || ((p.x!=pos.x || p.z!=pos.z) && nearOtherPlayer(p)))
                 return discard("spawn position adjusted outside radius");
             if (!mob->isAlive() || !zombie(*mob) || removeBaby(*mob, cfg))
             {
@@ -1877,6 +1880,7 @@ class Host
         auto &w=*world;
         w.living=0;
         w.nearbyOrdinary.assign(players.size(),0u);
+        auto chunks=level.getChunkTickRange();
         for (auto const &[id,brain]:w.brains)
         {
             if (w.state.members.contains(id)) continue;
@@ -1903,7 +1907,7 @@ class Host
                     ++w.living;
                     counted=true;
                 }
-                if (localOrdinary(p,q,cfg)) ++w.nearbyOrdinary[n];
+                if (localOrdinary(p,q,cfg,chunks)) ++w.nearbyOrdinary[n];
             }
         }
         w.blocked=spawnBlocker(cfg.naturalDaytime,int(level.getDifficulty())!=0,
@@ -2042,7 +2046,7 @@ class Host
                 " | tracked "+std::to_string(w.brains.size())+" | ordinary attempts/created "+
                 std::to_string(w.ambient.attempts)+"/"+std::to_string(w.ambient.accepted)+" | "+(w.blocked.empty()?w.ambient.rejection:w.blocked));
             out.success("Spawn callbacks "+std::to_string(w.callbacks)+" | present after four ticks "+std::to_string(w.retained)+
-                " | absent "+std::to_string(w.earlyLoss)+(w.earlyLoss?" | check Vanilla Zombie in Overworld Mob Disabler":""));
+                " | absent "+std::to_string(w.earlyLoss));
             out.success(std::string(d.active?"Active":"Idle")+" | wave "+std::to_string(d.wave)+" pending "+std::to_string(d.remaining)+
                 " | command "+w.commandResult+" | delivery "+w.lastHorde+" | rejected "+w.horde.rejection);
             out.success(std::string(screamVolume(cfg)>0?warningSound():"Horde warning muted")+" "+std::to_string(cfg.hordeVolumePercent)+
@@ -2331,10 +2335,12 @@ class Host
                 (cfg.randomizeEncounters?" | next check ":" | next ")+(w.blocked.empty()?std::to_string(w.population.wait(w.tick,rate,cfg.randomizeEncounters))+" ticks":w.blocked));
             out.success(std::string(cfg.independentSpawning?"Independent encounters":"Follow doMobSpawning")+
                 (cfg.overworldHostileFilter?" | Overworld filter on":" | Overworld filter off"));
-            out.success("Ordinary and horde "+std::to_string(cfg.minSpawn)+"-"+std::to_string(cfg.maxSpawn)+
-                " | cave "+std::to_string(cfg.caveSpawnDistance)+" blocks | active cap "+std::to_string(cfg.activeCap));
+            auto chunks=origin.getLevel()->getChunkTickRange();
+            auto surface=effectiveSpawnRange(cfg,false,chunks), underground=effectiveSpawnRange(cfg,true,chunks);
+            out.success("Effective ordinary and horde "+std::to_string(surface.low)+"-"+std::to_string(surface.high)+
+                " | cave "+std::to_string(underground.high)+" blocks | active cap "+std::to_string(cfg.activeCap));
             out.success("Last distance at spawn | ordinary "+spawnDistance(a)+" | horde "+spawnDistance(w.horde));
-            if (w.earlyLoss) out.success("New actors missing after 4 ticks (all roles) "+std::to_string(w.earlyLoss)+" | check external mob filters");
+            out.success("Simulation "+std::to_string(chunks)+" chunks | all roles after 4 ticks: present "+std::to_string(w.retained)+" | missing "+std::to_string(w.earlyLoss));
             out.success("Day "+std::to_string(w.daytimeCreated)+" | night "+std::to_string(w.nightCreated)+
                 " | forced "+std::to_string(w.manualCreated)+" | nearby "+std::to_string(w.nearbyOrdinary.empty()?0:w.nearbyOrdinary.front())+
                 " | daylight minimum "+std::to_string(cfg.daytimeLocalMinimum));
@@ -2538,7 +2544,7 @@ class Host
             auto *a=level.fetchEntity(ActorUniqueID{id},false);
             if (a && a->isAlive() && !a->mRemoved && zombie(*a)) { ++w.retained; continue; }
             ++w.earlyLoss;
-            if (w.earlyLoss==1) mod.getLogger().warn("New zombie absent after four ticks. Check external spawn filters, including Vanilla Zombie in Overworld Mob Disabler.");
+            if (w.earlyLoss==1) mod.getLogger().warn("New zombie absent after four ticks (simulation {} chunks). Check chunk activity, despawn and spawn filters.",level.getChunkTickRange());
             std::erase(w.testActors,id);
             w.forget(id);
         }

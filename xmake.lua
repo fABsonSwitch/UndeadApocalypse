@@ -1,5 +1,5 @@
 add_rules("mode.release")
-local ua_version = os.getenv("UA_VERSION") or "1.0.2"
+local ua_version = os.getenv("UA_VERSION") or "1.0.3"
 set_version(ua_version)
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 option("target_type")

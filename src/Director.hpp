@@ -370,6 +370,23 @@ inline SpawnRange spawnRange(Config const &c,bool cave)
     if (cave) return {c.caveSpawnDistance,c.caveSpawnDistance};
     return {c.minSpawn,c.maxSpawn};
 }
+// Keep the saved sliders intact. Reserve two chunks for simulation edges
+// on larger worlds and extra room for elevation at the four-chunk boundary.
+inline SpawnRange effectiveSpawnRange(Config const &c,bool cave,unsigned chunks)
+{
+    auto requested=spawnRange(c,cave);
+    unsigned cap=chunks<=4?40u:std::min(120u,(chunks-2)*16u);
+    if (requested.high<=cap) return requested;
+    if (requested.low<=cap) return {requested.low,cap};
+    auto width=std::min(requested.high-requested.low,chunks<=4?4u:5u);
+    return {cap-width,cap};
+}
+inline bool insideDespawnBuffer(Point site,Point player,unsigned chunks)
+{
+    // Despawn distance includes height, unlike the horizontal spawn sliders.
+    double bound=chunks<=4?42.:124.;
+    return site.distance2(player)<=bound*bound;
+}
 inline bool caveTarget(bool sky,int surfaceY,int feetY)
 {
     return !sky && surfaceY>feetY+12;

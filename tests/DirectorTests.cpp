@@ -100,6 +100,35 @@ int main()
         Point origin{-.75f,65.f,-15.2f};
         auto surface=spawnRange(c,false), cave=spawnRange(c,true);
         CHECK(surface.low==70 && surface.high==75 && cave.low==50 && cave.high==50);
+        for (auto chunks:{4u,6u,8u,12u})
+        {
+            auto active=effectiveSpawnRange(c,false,chunks);
+            auto caves=effectiveSpawnRange(c,true,chunks);
+            CHECK(active.high==(chunks==4?40:chunks==6?64:75));
+            CHECK(active.low==(chunks==4?36:chunks==6?59:70));
+            CHECK(caves.low==caves.high && caves.high==(chunks==4?40:50));
+            WaveSite group;
+            for (unsigned i=0;i<1000;++i)
+            {
+                auto p=candidate(origin,i,active);
+                CHECK(active.contains(p,origin) && insideDespawnBuffer(p,origin,chunks));
+                auto q=group.choose(origin,i,active,false);
+                CHECK(active.contains(q,origin) && insideDespawnBuffer(q,origin,chunks));
+                group.delivered(q,false);
+            }
+        }
+        CHECK(localOrdinary({40,0,0},{},c,4));
+        CHECK(!localOrdinary({70,0,0},{},c,4));
+        CHECK(localOrdinary({70,0,0},{},c,8));
+        CHECK(insideDespawnBuffer({40,12,0},{},4));
+        CHECK(!insideDespawnBuffer({40,14,0},{},4));
+        CHECK(!insideDespawnBuffer({0,0,44},{},4));
+        CHECK(c.minSpawn==70 && c.maxSpawn==75 && c.caveSpawnDistance==50);
+        Config tuned=c;
+        tuned.minSpawn=20; tuned.maxSpawn=30;
+        CHECK(effectiveSpawnRange(tuned,false,4).high==30);
+        tuned.maxSpawn=48;
+        CHECK(effectiveSpawnRange(tuned,false,4).low==20 && effectiveSpawnRange(tuned,false,4).high==40);
         CHECK(c.activeCap==80 && c.playerCap==100);
         CHECK(caveTarget(false,85,60) && !caveTarget(true,85,60) && !caveTarget(false,68,60));
         CHECK(surface.contains({70,-110,0},{}) && surface.contains({75,8,0},{}));

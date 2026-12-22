@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.3-dev.{0}', github.run_number) }}
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.4-dev.{0}', github.run_number) }}
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true

@@ -58,7 +58,15 @@ Open **ModMenuBE 0.3.0 → UndeadApocalypse → Config → Hordes**, or edit `co
 | Cave distance | 50 blocks | 10–100 |
 | Maximum active horde mobs | 80 | 1–2,048 |
 
-**General → Reset to Defaults → Done** restores all sliders while keeping your switches and animation choice. Spawn locations need loaded terrain. If the game cannot find a valid spot, increase simulation distance or reduce the configured range.
+**General → Reset to Defaults → Done** restores all sliders while keeping your switches and animation choice. The host adapts the ranges to world simulation distance without rewriting your sliders. Run `/undead spawning status` to see the effective distances and how many spawned actors were still present after four ticks.
+
+| Simulation distance | Default surface | Default cave |
+| --- | ---: | ---: |
+| 4 chunks | 36–40 blocks | 40 blocks |
+| 6 chunks | 59–64 blocks | 50 blocks |
+| 8+ chunks | 70–75 blocks | 50 blocks |
+
+Custom distances within the simulation limit stay unchanged. Larger ranges are capped for the current world. The mod checks elevation and loaded terrain without forcing chunks to load. Zombies can still despawn over time or when you move away.
 
 ## Useful commands
 

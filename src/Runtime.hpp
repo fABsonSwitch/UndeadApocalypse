@@ -96,9 +96,9 @@ struct PopulationClock
 };
 
 // Count nearby ordinary actors without biasing spawn direction.
-inline bool localOrdinary(Point feet,Point player,Config const &c)
+inline bool localOrdinary(Point feet,Point player,Config const &c,unsigned chunks=8)
 {
-    auto r=std::max(c.maxSpawn,c.caveSpawnDistance)+4;
+    auto r=std::max(effectiveSpawnRange(c,false,chunks).high,effectiveSpawnRange(c,true,chunks).high)+4;
     return std::abs(feet.y-player.y)<=8 && feet.distance2(player)<=r*r;
 }
 // Aim the two one-actor obstacle checks along the player's horizontal view.
