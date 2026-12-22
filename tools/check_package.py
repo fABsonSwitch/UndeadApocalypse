@@ -71,8 +71,7 @@ with ZipFile(args.file) as z:
         assert b'ModMenu_GetApi' in dll and b'Reset to Defaults' in dll
     controls={o['key']:o for o in opts}
     for key,value,lo,hi in [('minSpawn',70,10,256),('maxSpawn',75,10,256),('caveSpawnDistance',50,10,100),
-                            ('activeCap',80,1,2048),('playerCap',2048,1,2048),
-                            ('ordinaryMinSpawn',32,10,256),('ordinaryMaxSpawn',48,10,256)]:
+                            ('activeCap',80,1,2048)]:
         field=controls[key]
         assert (cfg[key],field['min'],field['max'],field['step'])==(value,lo,hi,1)
     assert cfg['daytimeLocalMinimum']==2 and cfg['daytimeRefillSeconds']==20

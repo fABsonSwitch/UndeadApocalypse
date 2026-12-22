@@ -1,25 +1,78 @@
+<div align="center">
+
+<img src="icon.png" width="248" alt="Undead Apocalypse">
+
 # fABs Undead Apocalypse
 
-A native Minecraft Bedrock mod for **LeviLamina 26.60.14 on Windows x64**. Ordinary zombies can appear in daylight from Day 0. Their senses respond to sound, blood and sight. Random hordes grow more likely as time passes, and scheduled Undead Nights bring waves, climbers and TNT carriers.
+**A zombie survival mod for Minecraft Bedrock on Windows**
 
-[Download v1.0.1](https://github.com/fABsonSwitch/UndeadApocalypse/releases/tag/v1.0.1) · [Installation](docs/INSTALL.md) · [Short checklist](docs/TESTING.md) · [Regression notes](docs/REGRESSION.md) · [Java comparison](docs/PARITY.md)
+[Download client](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Client-x64-Windows.zip) · [Download dedicated server](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Server-x64-Windows.zip) · [Release notes](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest)
 
-| Choose one build for each installation | Where it runs |
+Bedrock `1.26.60.5`  ·  LeviLamina `26.60.14`  ·  Windows `x64`
+
+</div>
+
+---
+
+A gunshot can bring a crowd to your door. A blood trail can give away your escape route. On an Undead Night, zombies arrive in waves, climb over one another and breach weak spots in your walls.
+
+## Start playing
+
+| Where you play | Download | Installation |
+| --- | --- | --- |
+| Single-player or a world hosted in LeviLauncher | [Client ZIP](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Client-x64-Windows.zip) | Extract into your instance’s `mods/UndeadApocalypse` folder. |
+| Windows Bedrock Dedicated Server | [Server ZIP](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Server-x64-Windows.zip) | Install on the host and follow the [server resource steps](docs/INSTALL.md#dedicated-server). |
+
+1. Close Minecraft or stop the server. Back up your world and the old mod folder.
+2. Extract the matching ZIP into a clean folder. Check that `UndeadApocalypse.dll` sits directly beside `manifest.json`. When upgrading, restore your `config` and `data` folders.
+3. Disable overlapping mob disablers. Open a Survival or Adventure world on Easy, Normal or Hard.
+
+**Existing worlds work.** Progression follows the world's current day. Before reopening an established base, review **Horde Block Breaking** and **Demolition terrain**. Both can change terrain permanently.
+
+## Surviving the first month
+
+| When | What to expect |
 | --- | --- |
-| `fABs-Undead-Apocalypse-Client-x64-Windows.zip` | Bedrock 1.26.60.5 with LeviLauncher, including locally hosted worlds |
-| `fABs-Undead-Apocalypse-Server-x64-Windows.zip` | Bedrock Dedicated Server with the matching Windows server build of LeviLamina |
+| Day 0 | Ordinary zombies can spawn in daylight. Random hordes can arrive during the day or night. Their chance grows over time. |
+| Day 10 | The first scheduled Undead Night brings a sunset warning, waves of attackers and blocked sleep. Scheduled nights repeat every ten days by default. |
+| Day 30 | Eligible horde members can mine through obstacles. Turn off **Horde Block Breaking** to keep mining disabled. |
 
-Both builds include the same Tissou 2.7 skins, masks and voices, Zombie Awareness blood, Undead Nights scream, animation support and gameplay code. The DLLs target different Bedrock runtimes. Keep the folder `mods/UndeadApocalypse`, DLL name, configuration and `/undead` commands unchanged. No separate resource download is needed.
+**Stealth** · Move quietly on wool, stay out of sight and break contact after firing. Injuries leave blood that nearby zombies can investigate. TACZ Bedrock `1.2.0-beta.3` enables direct gunfire events.
 
-**Installation matters.** Remove overlapping mob disablers from the world when using the built-in Overworld hostile filter. Mod-driven events run independently of `doMobSpawning` by default. Peaceful, player eligibility and spawn safety checks still apply. Destructive gameplay respects the world's damage rules. Test in a disposable world first.
+**Hordes** · Zombies in a wave gather around a shared arrival point for each targeted player. They can stack at obstacles or send in a demolition zombie carrying TNT.
 
-**Spawn distances.** In ModMenuBE 0.3.0, use **Hordes** for surface hordes (70–75 blocks), underground hordes (50 blocks) and the active limit (80). **Behavior** controls ordinary encounters (32–48 blocks from Day 0). **General → Reset to Defaults** restores sliders across every tab. Select **Done** to save. Run `/undead spawning status` to see the live ranges and last measured distances. Spawn sites require loaded terrain. If a horde has no usable columns, increase simulation distance or adjust its range.
+**Appearance** · Both downloads include Tissou’s Zombie Pack 2.7 textures and voices, Better Mob Animations for four undead families, the original horde warning and blood effects. Turn on **Use Vanilla Skins, Animations & Sounds** and rejoin to switch back. Restart if cached.
 
-**Resource settings.** Use ModMenuBE on the client or the host JSON configuration. **Better Mob Animations (bundled)** adds motion to Tissou zombies, husks, drowned and zombie villagers by default. Turn on **Use Vanilla Skins, Animations & Sounds** and rejoin to disable all three overrides. Restart if cached. **Automatic external bridge** remains an option for compatible equipped packs. See [visual diagnostics and credits](docs/TISSOU.md). Check [the test scope](docs/REGRESSION.md) for features that still need gameplay verification.
+## Configure your world
 
-## Build from source
+Open **ModMenuBE 0.3.0 → UndeadApocalypse → Config → Hordes**, or edit `config/config.json` on the host. Ordinary encounters and hordes share the same distances.
 
-Use PowerShell 7.3+, Visual Studio C++ tools, a Windows SDK, LLVM 22 with llvm-lib, xmake 3.1.3, Python 3, Pillow and CMake. Use short paths for XMAKE_GLOBALDIR and XMAKE_PKG_CACHEDIR.
+| Setting | Default | Slider range |
+| --- | ---: | ---: |
+| Minimum surface distance | 70 blocks | 10–256 |
+| Maximum surface distance | 75 blocks | 10–256 |
+| Cave distance | 50 blocks | 10–100 |
+| Maximum active horde mobs | 80 | 1–2,048 |
+
+**General → Reset to Defaults → Done** restores all sliders while keeping your switches and animation choice. Spawn locations need loaded terrain. If the game cannot find a valid spot, increase simulation distance or reduce the configured range.
+
+## Useful commands
+
+| Command | Result |
+| --- | --- |
+| `/undead version` | Check the installed build. |
+| `/undead spawning status` | See active ranges, last spawn distances and rejected attempts. |
+| `/undead next` | Check the next scheduled Undead Night. |
+| `/undead status` | Check the current wave and managed population. |
+| `/undead stop` | Stop further waves. |
+| `/undead clear` | Remove managed horde zombies. |
+
+[Installation and upgrades](docs/INSTALL.md) · [Gameplay checks](docs/TESTING.md) · [Java comparison](docs/PARITY.md) · [Compatibility](docs/TISSOU.md)
+
+<details>
+<summary>Build from source</summary>
+
+Use PowerShell 7.3+, Visual Studio C++ tools, a Windows SDK, LLVM 22 with llvm-lib, xmake 3.1.3, Python 3 and CMake. Use short paths for `XMAKE_GLOBALDIR` and `XMAKE_PKG_CACHEDIR`.
 
 ```powershell
 python -m pip install Pillow
@@ -28,6 +81,12 @@ python tools/check_tissou.py
 ./tools/build.ps1 -TaczSource 'C:/references/TACZ-Bedrock-1.2.0-beta.3.zip' -TargetType server
 ```
 
-The matching TACZ SDK is used at build time. TACZ is optional at runtime. The bundled assets are already prepared. To refresh them from the originals, use `tools/tissou.py`, `tools/import_assets.py` and `python tools/bake_motion.py --import-pack Better-Mob-Animations-1.18.mcpack`. See [the native workflow](.github/workflows/native.yml) for the three C++ suites and archive checks. The release job compares every shared file and verifies both downloads. It keeps checksums in CI artifacts. Local builds default to 1.0.1. For a stable release, add its notes under `docs/releases/vX.Y.Z.md` and push a matching `vX.Y.Z` tag on a commit titled `Release vX.Y.Z`. Regular pushes to main continue to publish development builds.
+The matching TACZ SDK is required to build. TACZ is optional at runtime. See the [Windows workflow](.github/workflows/native.yml) for tests and package checks.
 
-This is an unofficial project. Original recordings, art and animation assets belong to their creators. See [credits](docs/TISSOU-CREDITS.txt) and the [Java field inventory](docs/JAVA_FIELDS.md).
+</details>
+
+## Credits
+
+Inspired by [Undead Nights](https://github.com/MC-Mods-Pete/UndeadNights) and [Zombie Awareness](https://github.com/Corosauce/ZombieAwareness). Thanks to Tissou, Raboy13 and the other [resource creators](docs/TISSOU-CREDITS.txt). ModMenuBE integration uses its [public interface](src/vendor/modmenu/LICENSE).
+
+This is an unofficial Minecraft project. All artwork, sounds and animations belong to their respective creators.

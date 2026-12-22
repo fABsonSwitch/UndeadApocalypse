@@ -230,6 +230,7 @@ struct Session
     }
     PopulationClock population;
     SpawnLog ambient, horde, demo;
+    std::unordered_map<Id,WaveSite> waveSites;
     std::vector<unsigned> nearbyOrdinary;
     unsigned living=0,eligible=0,packets=0,events=0,stackEligible=0,stackTrying=0,supports=0;
     uint64_t stackRejected=0, vetoes=0, nextDelivery=0;
@@ -975,14 +976,15 @@ class Host
         ++log.attempts;
         const bool controlled=benchmark && managedScenario(w.scenario);
         auto feet=target.getFeetBlockPos();
-        bool cave=!controlled && !natural &&
+        bool cave=!controlled &&
                   caveTarget(region.canSeeSky(feet),region.getHeightmapPos(feet).y,feet.y);
-        auto distances=spawnRange(cfg,natural,cave);
+        auto distances=spawnRange(cfg,cave);
         if (controlled)
             distances=w.scenario=="demolition"?SpawnRange{3,6}:SpawnRange{4,10};
         bool obstacleTest=facePlayerView && controlled && (w.scenario=="demolition" || w.scenario=="breaking");
+        WaveSite *group=!natural && !benchmark?&w.waveSites[uid(target)]:nullptr;
         auto p=obstacleTest ? obstacleCandidate(origin,point(target.getViewVector(1.f)),seed,w.scenario=="demolition") :
-                              candidate(origin,seed,distances);
+               group ? group->choose(origin,seed,distances,cave) : candidate(origin,seed,distances);
         if (!centered(p.x) || !centered(p.z) || !distances.contains(p,origin))
             return log.reject("outside spawn radius");
         // Include non-targets such as creative players. Only the caller of a
@@ -992,7 +994,7 @@ class Host
             level.forEachPlayer([&](Player &other) {
                 if (&other!=&target && overworld(other) && other.isAlive() && !other.isSpectator())
                 {
-                    auto range=controlled?spawnRange(cfg,false,false):distances;
+                    auto range=controlled?spawnRange(cfg,false):distances;
                     tooClose|=range.excludes(site,point(other.getFeetPos()));
                 }
                 return !tooClose;
@@ -1105,6 +1107,7 @@ class Host
             brain.seenTargetUntil=w.tick+cfg.memoryTicks;
             mob->setTarget(&target);
             brain.pursuing=true;
+            if (group) group->delivered(p,cave);
             w.dirty=true;
             return w.confirm(log,key,p,origin);
         }
@@ -1885,14 +1888,18 @@ class Host
             for (size_t n=0;n<players.size();++n)
             {
                 auto q=point(players[n]->getFeetPos());
-                auto radius=std::max(cfg.simulationRadius,cfg.ordinaryMaxSpawn+4);
+                auto radius=std::max({cfg.simulationRadius,cfg.maxSpawn+4,cfg.caveSpawnDistance+4});
                 if (std::abs(p.y-q.y)>32 || SpawnRange::distance2(p,q)>radius*radius) continue;
                 if (!counted)
                 {
                     auto &region=a->getDimensionBlockSource();
                     auto at=a->getFeetBlockPos();
                     if (!region.hasChunksAt(at,0,false)) break;
-                    if (region.getHeightmapPos(at).y>at.y+14 && !region.canSeeSky(at)) break;
+                    if (caveTarget(region.canSeeSky(at),region.getHeightmapPos(at).y,at.y))
+                    {
+                        auto feet=players[n]->getFeetBlockPos();
+                        if (!caveTarget(region.canSeeSky(feet),region.getHeightmapPos(feet).y,feet.y)) continue;
+                    }
                     ++w.living;
                     counted=true;
                 }
@@ -1970,6 +1977,7 @@ class Host
             w.nextDelivery=w.tick+10;
             return false;
         }
+        if (d.remaining==d.size) w.waveSites.clear();
         auto before=d.successes;
         unsigned tries=immediate?std::max(16u,cfg.spawnAttempts):cfg.spawnAttempts;
         for (unsigned n=0;n<tries && limit && w.state.members.size()<maxHordeMembers;++n)
@@ -2323,8 +2331,7 @@ class Host
                 (cfg.randomizeEncounters?" | next check ":" | next ")+(w.blocked.empty()?std::to_string(w.population.wait(w.tick,rate,cfg.randomizeEncounters))+" ticks":w.blocked));
             out.success(std::string(cfg.independentSpawning?"Independent encounters":"Follow doMobSpawning")+
                 (cfg.overworldHostileFilter?" | Overworld filter on":" | Overworld filter off"));
-            out.success("Ordinary "+std::to_string(cfg.ordinaryMinSpawn)+"-"+std::to_string(cfg.ordinaryMaxSpawn)+
-                " | horde "+std::to_string(cfg.minSpawn)+"-"+std::to_string(cfg.maxSpawn)+
+            out.success("Ordinary and horde "+std::to_string(cfg.minSpawn)+"-"+std::to_string(cfg.maxSpawn)+
                 " | cave "+std::to_string(cfg.caveSpawnDistance)+" blocks | active cap "+std::to_string(cfg.activeCap));
             out.success("Last distance at spawn | ordinary "+spawnDistance(a)+" | horde "+spawnDistance(w.horde));
             if (w.earlyLoss) out.success("New actors missing after 4 ticks (all roles) "+std::to_string(w.earlyLoss)+" | check external mob filters");

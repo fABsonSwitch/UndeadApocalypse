@@ -35,13 +35,10 @@ for line in (root/'src/Settings.def').read_text().splitlines():
     if key=='overworldHostileFilter':
         opt.update(label='Overworld hostile filter',description='Only zombies, zombie villagers, husks, drowned, frostbite, illagers and ravagers may spawn as hostiles. Leaves existing mobs and other dimensions alone.')
     spawn_labels={
-        'minSpawn': ('Minimum horde spawn distance', 'Blocks from every player for surface hordes. Default 70.'),
-        'maxSpawn': ('Maximum horde spawn distance', 'Surface hordes require loaded terrain in this range. Default 75 blocks.'),
-        'caveSpawnDistance': ('Cave spawn distance', 'Horizontal distance in blocks for underground hordes. Default 50.'),
+        'minSpawn': ('Minimum horde spawn distance', 'All surface mod spawns, including ordinary Day 0 encounters. Default 70 blocks.'),
+        'maxSpawn': ('Maximum horde spawn distance', 'All surface mod spawns require loaded terrain in this range. Default 75 blocks.'),
+        'caveSpawnDistance': ('Cave spawn distance', 'Horizontal distance in blocks for all underground mod spawns. Default 50.'),
         'activeCap': ('Maximum active horde mobs', 'Total loaded horde members across players. Default 80. Large values can reduce performance.'),
-        'playerCap': ('Horde limit per player', 'Additional personal limit within the global cap. Default 2048.'),
-        'ordinaryMinSpawn': ('Minimum ordinary spawn distance', 'Blocks from players for mod encounters, including Day 0. Default 32.'),
-        'ordinaryMaxSpawn': ('Maximum ordinary spawn distance', 'Maximum horizontal range for ordinary encounters. Default 48 blocks.'),
     }
     if key in spawn_labels:
         opt.update(label=spawn_labels[key][0],description=spawn_labels[key][1])

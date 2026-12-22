@@ -48,7 +48,6 @@ class SettingsMenu
             if (b.key==hi && m.values.at(lo)>v) m.change(lo,v);
         };
         link("minSpawn","maxSpawn");
-        link("ordinaryMinSpawn","ordinaryMaxSpawn");
     }
     static int getFlag(void *ctx)
     {

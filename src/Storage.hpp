@@ -50,8 +50,6 @@ inline Config parseConfig(const Json &j)
 #undef NUMBER
     if (c.minSpawn > c.maxSpawn)
         throw std::invalid_argument("minSpawn exceeds maxSpawn");
-    if (c.ordinaryMinSpawn > c.ordinaryMaxSpawn)
-        throw std::invalid_argument("ordinaryMinSpawn exceeds ordinaryMaxSpawn");
     c.animation = static_cast<AnimationMode>(c.animationMode);
     c.emissive = c.emissiveEyes;
     return c;
@@ -87,7 +85,6 @@ inline Json migrateSpawnSettings(Json settings)
             if (settings.at(key).is_number_integer() && settings.at(key)>=6 && settings.at(key)<10) settings[key]=10;
     }
     if (settings.contains("activeCap") && settings.at("activeCap")==100) settings["activeCap"]=stock.activeCap;
-    if (settings.contains("playerCap") && settings.at("playerCap")==100) settings["playerCap"]=stock.playerCap;
     settings["caveSpawnDistance"]=stock.caveSpawnDistance;
     return settings;
 }

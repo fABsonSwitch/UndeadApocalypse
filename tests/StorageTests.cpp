@@ -82,11 +82,9 @@ int menuRoundTrip(fs::path root,fs::path source)
     CHECK(max.get(max.ctx)==200);
     max.set(max.ctx,10);
     CHECK(min.get(min.ctx)==10);
-    auto ordinary=M::numbers.at("ordinaryMaxSpawn");
-    ordinary.set(ordinary.ctx,11);
     M::save(M::saveData);
     auto first=parseConfig(readFile(file));
-    CHECK(first.minSpawn==10 && first.maxSpawn==10 && first.ordinaryMinSpawn==11);
+    CHECK(first.minSpawn==10 && first.maxSpawn==10);
     for (auto &[key,v]:M::numbers) v.set(v.ctx,stock.at(key)==v.lo?v.hi:v.lo);
     auto flag=M::flags.at("hordeBlockBreaking");
     auto animation=M::choices.at("animationMode"), preset=M::choices.at("applyPreset");
@@ -306,17 +304,16 @@ int main(int argc, char **argv)
     auto file = fs::current_path() / "ua-tests" / "checkpoint.json";
     auto migrated=normalizeSettings(Json{{"minSpawn",18},{"maxSpawn",36},{"activeCap",100},{"playerCap",100},{"debug",true}});
     CHECK(migrated["debug"] && migrated["minSpawn"]==70 && migrated["maxSpawn"]==75 &&
-          migrated["caveSpawnDistance"]==50 && migrated["activeCap"]==80 && migrated["playerCap"]==2048);
+          migrated["caveSpawnDistance"]==50 && migrated["activeCap"]==80 && migrated["playerCap"]==100);
     migrated.update(Json{{"minSpawn",18},{"maxSpawn",36},{"activeCap",100}});
     CHECK(normalizeSettings(migrated)==migrated);
     auto customized=normalizeSettings(Json{{"minSpawn",6},{"maxSpawn",64},{"activeCap",17},{"playerCap",11}});
     CHECK(customized["minSpawn"]==10 && customized["maxSpawn"]==64 &&
           customized["activeCap"]==17 && customized["playerCap"]==11);
-    CHECK(rejects([] { parseConfig(Json{{"ordinaryMinSpawn",50},{"ordinaryMaxSpawn",48}}); }));
     for (auto [name,lo,hi]:{std::tuple{"minSpawn",10,256},{"maxSpawn",10,256},{"caveSpawnDistance",10,100},
-                             {"activeCap",1,2048},{"ordinaryMinSpawn",10,256},{"ordinaryMaxSpawn",10,256}})
+                             {"activeCap",1,2048}})
     {
-        Json limits={{"minSpawn",10},{"maxSpawn",256},{"ordinaryMinSpawn",10},{"ordinaryMaxSpawn",256}};
+        Json limits={{"minSpawn",10},{"maxSpawn",256}};
         for (auto n:{lo,hi}) { limits[name]=n; parseConfig(limits); }
         for (auto n:{lo-1,hi+1}) { limits[name]=n; CHECK(rejects([&] { parseConfig(limits); })); }
     }

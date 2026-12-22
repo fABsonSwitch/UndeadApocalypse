@@ -96,22 +96,21 @@ int main()
         CHECK(!day.needsLocal(1000,1000,1,custom));
         CHECK(localOrdinary({10,65,10},{0,64,0},c));
         CHECK(!localOrdinary({0,45,0},{0,64,0},c));
-        CHECK(!localOrdinary({53,64,0},{0,64,0},c));
+        CHECK(!localOrdinary({80,64,0},{0,64,0},c));
         Point origin{-.75f,65.f,-15.2f};
-        auto ordinary=spawnRange(c,true,false), horde=spawnRange(c,false,false), cave=spawnRange(c,false,true);
-        CHECK(ordinary.low==32 && ordinary.high==48 && horde.low==70 && horde.high==75);
-        CHECK(cave.low==50 && cave.high==50 && spawnRange(c,true,true).low==32);
+        auto surface=spawnRange(c,false), cave=spawnRange(c,true);
+        CHECK(surface.low==70 && surface.high==75 && cave.low==50 && cave.high==50);
+        CHECK(c.activeCap==80 && c.playerCap==100);
         CHECK(caveTarget(false,85,60) && !caveTarget(true,85,60) && !caveTarget(false,68,60));
-        CHECK(horde.contains({70,-110,0},{}) && horde.contains({75,8,0},{}));
-        CHECK(!horde.contains({69.99f,-120,0},{}) && !horde.contains({75.01f,0,0},{}));
-        CHECK(horde.excludes({71,40,0},{61,180,0}) && !horde.excludes({71,40,0},{1,40,0}));
+        CHECK(surface.contains({70,-110,0},{}) && surface.contains({75,8,0},{}));
+        CHECK(!surface.contains({69.99f,-120,0},{}) && !surface.contains({75.01f,0,0},{}));
+        CHECK(surface.excludes({71,40,0},{61,180,0}) && !surface.excludes({71,40,0},{1,40,0}));
         unsigned north=0, fixed=0;
         for (int seed=0;seed<2000;++seed)
         {
-            auto p=candidate(origin,seed,ordinary);
+            auto p=candidate(origin,seed,surface);
             north+=p.z<origin.z;
-            CHECK(ordinary.contains(p,origin) && localOrdinary(p,origin,c));
-            CHECK(horde.contains(candidate(origin,seed,horde),origin));
+            CHECK(surface.contains(p,origin) && localOrdinary(p,origin,c));
             for (auto circle:{cave,SpawnRange{10,10},SpawnRange{256,256}})
             {
                 auto q=candidate(origin,seed,circle);
@@ -123,6 +122,34 @@ int main()
             CHECK(digger.x>origin.x+4 && digger.distance2(origin)<49);
         }
         CHECK(north>800 && north<1200 && fixed>5800);
+        WaveSite wave;
+        Point first=wave.choose(origin,45,surface,false);
+        wave.delivered(first,false);
+        unsigned different=0;
+        for (unsigned seed=0;seed<2000;++seed)
+        {
+            auto q=wave.choose(origin,seed,surface,false);
+            CHECK(surface.contains(q,origin) && std::abs(q.x-first.x)<=4 && std::abs(q.z-first.z)<=4);
+            if (q.distance2(first)>0) ++different;
+            wave.delivered(q,false);
+            CHECK(wave.anchor->distance2(first)==0);
+        }
+        CHECK(different>1800);
+        Point moved{origin.x+256,64,origin.z};
+        auto fresh=wave.choose(moved,359,surface,false);
+        CHECK(!wave.anchor && surface.contains(fresh,moved));
+        wave.delivered(fresh,false);
+        auto below=wave.choose(moved,489,cave,true);
+        CHECK(!wave.anchor && cave.contains(below,moved));
+        wave.delivered(below,true);
+        for (int i=0;i<100;++i)
+        {
+            auto p=wave.choose(moved,i,cave,true);
+            CHECK(cave.contains(p,moved) && std::abs(p.x-below.x)<=4 && std::abs(p.z-below.z)<=4);
+            wave.delivered(p,true);
+        }
+        for (int i=0;i<33;++i) wave.choose(moved,i,cave,true);
+        CHECK(!wave.anchor);
         Point far{70232.25f,70,-45714.f};
         unsigned hits=0;
         for (int seed=0;seed<1000;++seed)
@@ -594,12 +621,12 @@ int main()
     CHECK(f.cellCount() <= 512);
     Field scene;
     for (int i = 0; i < 256; i++)
-        scene.emit({candidate({}, i, spawnRange(c,false,false)), Cause::Shot, i, 64, 4, 0, 2000});
+        scene.emit({candidate({}, i, spawnRange(c,false)), Cause::Shot, i, 64, 4, 0, 2000});
     for (int n : {10, 24, 25, 50, 100, 150, 200})
     {
         std::vector<Point> positions;
         for (int j = 0; j < n; ++j)
-            positions.push_back(candidate({}, 1234 + j, spawnRange(c,false,false)));
+            positions.push_back(candidate({}, 1234 + j, spawnRange(c,false)));
         auto start = std::chrono::steady_clock::now();
         int hits = 0;
         for (int tick = 0; tick < 1000; ++tick)

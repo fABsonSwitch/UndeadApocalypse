@@ -365,9 +365,8 @@ struct SpawnRange
         return !excludes(site,player) && distance2(site,player)<=limit*limit;
     }
 };
-inline SpawnRange spawnRange(Config const &c,bool ordinary,bool cave)
+inline SpawnRange spawnRange(Config const &c,bool cave)
 {
-    if (ordinary) return {c.ordinaryMinSpawn,c.ordinaryMaxSpawn};
     if (cave) return {c.caveSpawnDistance,c.caveSpawnDistance};
     return {c.minSpawn,c.maxSpawn};
 }
@@ -396,4 +395,49 @@ inline Point candidate(Point center, uint64_t seed, SpawnRange range)
     }
     return p;
 }
+// Java picks a horde origin and varies X and Z independently by up to four
+// blocks. Keep that footprint while enforcing the radius on each actor.
+struct WaveSite
+{
+    std::optional<Point> anchor;
+    unsigned attempts=0;
+    bool underground=false;
+
+    Point choose(Point player,uint64_t seed,SpawnRange range,bool cave)
+    {
+        // Reselect after sustained obstruction, a changed environment or the
+        // player moving beyond reach of every column in the original group.
+        if (anchor)
+        {
+            double r=std::sqrt(SpawnRange::distance2(*anchor,player));
+            if (underground!=cave || r+6<range.low || r>range.high+6 || attempts>=32)
+                anchor.reset();
+        }
+        if (!anchor) return candidate(player,seed,range);
+        ++attempts;
+        for (unsigned i=0;i<48;++i)
+        {
+            auto x=mix(seed+2*i),z=mix(seed+2*i+1);
+            Point p{anchor->x+float(int(x%9)-4),player.y,anchor->z+float(int(z%9)-4)};
+            if (range.low==range.high)
+            {
+                // Follow the configured circle through the nearby columns.
+                double radius=range.low+range.tolerance(player)*.5;
+                double angle=std::atan2(anchor->z-player.z,anchor->x-player.x)+
+                             (double(x%65536)/65535.-.5)*8/radius;
+                p.x=float(player.x+radius*std::cos(angle));
+                p.z=float(player.z+radius*std::sin(angle));
+            }
+            if (centered(p.x) && centered(p.z) && range.contains(p,player) &&
+                std::abs(p.x-anchor->x)<=4 && std::abs(p.z-anchor->z)<=4) return p;
+        }
+        return {anchor->x,player.y,anchor->z}; // host rejects an occupied or out-of-range column
+    }
+    void delivered(Point site,bool cave)
+    {
+        if (!anchor) anchor=site;
+        underground=cave;
+        attempts=0;
+    }
+};
 } // namespace undead
