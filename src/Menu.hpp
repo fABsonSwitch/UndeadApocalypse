@@ -12,7 +12,7 @@ ModMenuApi const *modMenuApi();
 // schema for both, so registering the button cannot hide other settings.
 class SettingsMenu
 {
-    static constexpr char const *id="UndeadApocalypse";
+    static constexpr char const *id="fABsUndeadApocalypse";
     struct Binding
     {
         SettingsMenu *menu;

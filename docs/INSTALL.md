@@ -1,6 +1,6 @@
 # Installing fABs Undead Apocalypse
 
-Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close the game or stop the server before updating. Back up the existing mod folder outside `mods`. Extract the matching ZIP into an empty `mods/UndeadApocalypse` directory with `manifest.json` beside `UndeadApocalypse.dll`. Restore only `config` and `data`. A clean install creates its configuration on first load.
+Use the Windows x64 build of LeviLamina 26.60.14 for the chosen platform. Close the game or stop the server before updating. Back up the existing mod folder outside `mods`. Extract the matching ZIP into an empty `mods/fABsUndeadApocalypse` directory with `manifest.json` beside `fABsUndeadApocalypse.dll`. Restore only `config` and `data`. A clean install creates its configuration on first load.
 
 ## Package installation
 
@@ -14,7 +14,7 @@ Use **Client** with Bedrock 1.26.60.5. ModMenuBE 0.3.0 is optional. TACZ Bedrock
 
 ### Spawn controls
 
-Open ModMenuBE 0.3.0 and select **UndeadApocalypse → Config**. **General → Reset to Defaults** restores all 93 numeric sliders and cancels a pending performance preset. Switches, animation selection, world day and saved hordes stay intact. Press **Done** and allow about two seconds of game time for the host to reload. The JSON adapter remains available without the native button if the ModMenuBE API is unavailable.
+Open ModMenuBE 0.3.0 and select **fABsUndeadApocalypse → Config**. **General → Reset to Defaults** restores all 93 numeric sliders and cancels a pending performance preset. Switches, animation selection, world day and saved hordes stay intact. Press **Done** and allow about two seconds of game time for the host to reload. The JSON adapter remains available without the native button if the ModMenuBE API is unavailable.
 
 | Tab | Setting | Default | Range |
 |---|---|---:|---:|
@@ -35,12 +35,12 @@ The mod uses the world's current day. On Day 30 or later, hand mining and demoli
 
 ## Dedicated server
 
-Use **Server** on the Windows Bedrock Dedicated Server version supported by LeviLamina 26.60.14. Install LeviLamina for the server first. This archive ships the server mod, without a copy of Bedrock or the loader. If hosting a new world, allow the server to create it first and then stop the server. Set gameplay options in `mods/UndeadApocalypse/config/config.json` on the host.
+Use **Server** on the Windows Bedrock Dedicated Server version supported by LeviLamina 26.60.14. Install LeviLamina for the server first. This archive ships the server mod, without a copy of Bedrock or the loader. If hosting a new world, allow the server to create it first and then stop the server. Set gameplay options in `mods/fABsUndeadApocalypse/config/config.json` on the host.
 
 To deliver the bundled resources to joining clients, run this command from the stopped server's root in PowerShell 7, using the actual server world directory.
 
 ```powershell
-./mods/UndeadApocalypse/server_resources.ps1 -World './worlds/Bedrock level'
+./mods/fABsUndeadApocalypse/server_resources.ps1 -World './worlds/Bedrock level'
 ```
 
 The script puts the enabled resource IDs first in that world's `world_resource_packs.json`. It preserves other entries and backs up the existing file before changing it. Use `-WhatIf` to preview. LeviLamina discovers the pack directories under the mod. Repeat after a pack version change or server appearance switch. Clients must accept the server packs. Automatic local animation bridging requires the Client DLL on the viewing PC and the relevant animation pack enabled there. Check actual downloads, audio and visuals with a second client before using a production world.
@@ -48,3 +48,13 @@ The script puts the enabled resource IDs first in that world's `world_resource_p
 ## Gameplay
 
 Disable the separate Overworld Mob Disabler to avoid conflicting filters. **Overworld hostile filter** and **Spawn independently of doMobSpawning** start on. The filter allows modern and legacy zombie villagers under normal world spawn rules. The mod's own daytime encounters and hordes keep using ordinary zombies. These settings do not edit world rules. Gameplay values reload about every 40 simulation ticks or with `/undead reload`. Eligible horde members can mine from Day 30 by default. Existing configurations keep their saved day. Turn off **Horde Block Breaking** to disable mining even after that day. TNT and hand mining can permanently damage terrain when enabled. Use a disposable world for [testing](TESTING.md).
+
+## Upgrading from 1.0.3 or earlier
+
+Close Minecraft or stop the dedicated server. Back up the complete old `mods/UndeadApocalypse` directory outside `mods`. Install the new archive in `mods/fABsUndeadApocalypse` and copy only your previous `config` and `data` directories into it. Keep a single copy enabled. Do not put the old DLL in the new directory. The resource pack IDs, package ID and `/undead` command are unchanged.
+
+## Physics Pro and zombie motion
+
+In ModMenuBE, open **Undead Apocalypse → Appearance → Disable custom zombie animations**. Save and rejoin the world. Restart Minecraft if it still shows the previous animations.
+
+The switch is off by default. It uses vanilla movement for zombies, husks, drowned and zombie villagers while keeping the current texture, eye, limb and audio choices. Texture-only mode stays texture-only. Turn the switch off to restore your previous animation selection. Other packs can still supply their own animations. The switch does not require Physics Pro or change horde behaviour.

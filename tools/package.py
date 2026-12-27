@@ -11,10 +11,10 @@ from PIL import Image
 from pathlib import PurePosixPath
 import bake_motion
 
-src=Path('bin/UndeadApocalypse')
+src=Path('bin/fABsUndeadApocalypse')
 manifest=json.loads((src/'manifest.json').read_text())
-assert manifest['name']=='UndeadApocalypse' and manifest['platform'] in ('client','server')
-assert manifest['entry']=='UndeadApocalypse.dll'
+assert manifest['name']=='fABsUndeadApocalypse' and manifest['platform'] in ('client','server')
+assert manifest['entry']=='fABsUndeadApocalypse.dll'
 menu=Path('build/menu')
 target=manifest['platform'].capitalize()
 out=Path('dist')/f'fABs-Undead-Apocalypse-{target}-x64-Windows.zip'
@@ -39,6 +39,8 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
     z.write(menu/'config.json','default-config.json')
     z.writestr('BUILD.json',json.dumps(dict(version=version,commit=commit,platform=manifest['platform'])))
     z.write('docs/INSTALL.md','INSTALL.md')
+    z.write('docs/COMPATIBILITY.md','COMPATIBILITY.md')
+    z.write('include/UndeadApocalypseApi.h','include/UndeadApocalypseApi.h')
     z.write('docs/TESTING.md','TESTING.md')
     z.write('docs/PARITY.md','PARITY.md')
     z.write('docs/REGRESSION.md','REGRESSION.md')

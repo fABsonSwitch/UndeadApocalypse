@@ -85,7 +85,7 @@ jobs:
                   assert meta==dict(commit=os.environ['GITHUB_SHA'],version=os.environ['VERSION'],platform=platform.lower())
                   return {n:z.read(n) for n in z.namelist() if n not in ('BUILD.json','manifest.json','server_resources.ps1')}
           c,s=files('Client'),files('Server')
-          assert c.pop('UndeadApocalypse.dll')!=s.pop('UndeadApocalypse.dll') and c==s
+          assert c.pop('fABsUndeadApocalypse.dll')!=s.pop('fABsUndeadApocalypse.dll') and c==s
           PY
           set -euo pipefail
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
@@ -94,7 +94,7 @@ jobs:
             test -s notes.md
             flags=(--verify-tag --latest --notes-file notes.md)
           else
-            flags=(--prerelease --notes "Development build for LeviLamina 26.60.14. Extract the matching client or server ZIP into mods/UndeadApocalypse. See INSTALL.md and TESTING.md.")
+            flags=(--prerelease --notes "Development build for LeviLamina 26.60.14. Extract the matching client or server ZIP into mods/fABsUndeadApocalypse. See INSTALL.md and TESTING.md.")
           fi
           gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip --target "$GITHUB_SHA" --title "fABs Undead Apocalypse $VERSION" "${flags[@]}"
           gh release download "$VERSION" --dir published --pattern '*.zip'

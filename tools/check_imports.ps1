@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$Instance)
 $ErrorActionPreference='Stop'
-$dll="bin/UndeadApocalypse/UndeadApocalypse.dll"
+$dll="bin/fABsUndeadApocalypse/fABsUndeadApocalypse.dll"
 $exports=dumpbin /exports $dll
 if (!($exports -match '\bll_mod_load\b')) {throw "Missing LeviLamina entry point"}
 $imports=dumpbin /imports $dll | Out-String

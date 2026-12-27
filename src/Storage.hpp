@@ -50,7 +50,11 @@ inline Config parseConfig(const Json &j)
 #undef NUMBER
     if (c.minSpawn > c.maxSpawn)
         throw std::invalid_argument("minSpawn exceeds maxSpawn");
+    // Keep the selected mode for when the override is switched off. A
+    // texture-only profile must not gain an entity renderer as a side effect.
     c.animation = static_cast<AnimationMode>(c.animationMode);
+    if (c.disableCustomAnimations && c.animation != AnimationMode::TextureOnly)
+        c.animation = AnimationMode::Vanilla;
     c.emissive = c.emissiveEyes;
     return c;
 }

@@ -39,6 +39,8 @@ with ZipFile(args.file) as z:
     assert not any('textures/entity/steve' in name or 'entity/player.' in name for name in names)
     manifest=read('manifest.json')
     assert manifest['platform'] in ('client','server') and manifest['type']=='native'
+    assert manifest['name']=='fABsUndeadApocalypse' and manifest['entry']=='fABsUndeadApocalypse.dll'
+    assert 'UndeadApocalypse.dll' not in names and 'config/config.json' not in names
     dll=z.read(manifest['entry'])
     import hashlib
     assert hashlib.sha256(args.file.read_bytes()).hexdigest()==args.file.with_suffix('.zip.sha256').read_text().split()[0]
@@ -46,8 +48,8 @@ with ZipFile(args.file) as z:
     assert args.file.name==f"fABs-Undead-Apocalypse-{manifest['platform'].capitalize()}-x64-Windows.zip"
     assert ('server_resources.ps1' in names)==(manifest['platform']=='server')
     assert read('BUILD.json')['version']=='v'+manifest['version']
-    assert ('UndeadApocalypse '+manifest['version']+' | Tissou 2.7').encode() in dll
-    assert ('UndeadApocalypse '+manifest['version']+' | native loaded').encode() in dll
+    assert ('fABsUndeadApocalypse '+manifest['version']+' | Tissou 2.7').encode() in dll
+    assert ('fABsUndeadApocalypse '+manifest['version']+' | native loaded').encode() in dll
     assert ('Undead Apocalypse '+manifest['version']).encode() in dll
     warning='The sun is starting to set and you feel uneasy about the coming night...'
     denial='You may not rest now; this is a Night of the Undead'
@@ -59,15 +61,17 @@ with ZipFile(args.file) as z:
     assert dll[pe:pe+6]==b'PE\x00\x00\x64\x86'
     assert dll[:2]==b'MZ' and b'll_mod_load\0' in dll
     assert b'?resolveSymbol@memory@ll@@YAPEAXPEBD@Z\0' in dll, 'Missing LeviLamina runtime symbol resolver'
-    assert dll==Path('bin/UndeadApocalypse/UndeadApocalypse.dll').read_bytes()
+    assert dll==Path('bin/fABsUndeadApocalypse/fABsUndeadApocalypse.dll').read_bytes()
     opts=[v for group in read('modmenu.json')['config']['files'][0]['sections'] for v in group['options']]
     cfg=read('default-config.json')
     assert len(opts)==len(cfg) and cfg['animationMode']==1 and not cfg['vanillaSkins'] and cfg['tissouTextures']
+    assert cfg['disableCustomAnimations'] is False and any(o['key']=='disableCustomAnimations' for o in opts)
     assert cfg['tissouAudio'] and cfg['emissiveEyes'] and cfg['hordeSound'] and cfg['hordeVolumePercent']==120
     assert cfg['preventSleep'] and cfg['randomizeEncounters'] and cfg['randomGainPoints']==15
     assert cfg['awarenessEndPercent']==125 and set(o['key'] for o in opts)==set(cfg)
     assert 'licenses/ModMenuBE.txt' in names
     if read('BUILD.json')['platform']=='client':
+        assert b'fABsUndeadApocalypse_GetApi\0' in dll
         assert b'ModMenu_GetApi' in dll and b'Reset to Defaults' in dll
     controls={o['key']:o for o in opts}
     for key,value,lo,hi in [('minSpawn',70,10,256),('maxSpawn',75,10,256),('caveSpawnDistance',50,10,100),

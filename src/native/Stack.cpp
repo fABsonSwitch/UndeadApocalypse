@@ -15,6 +15,7 @@ void requestPresentation(bool,bool) {}
 #include <mutex>
 #include "Resources.hpp"
 #include "Priority.hpp"
+#include "Presentation.hpp"
 #include "MotionRig.hpp"
 #include <memory>
 #include <mc/deps/core/file/PathView.h>
@@ -116,7 +117,7 @@ static int kind(PackInstance const &instance)
     if (id==voices) return 2;
     if (id==effects) return 4;
     auto const &path=m.mLocation->mPath->value;
-    if (path.find("UndeadApocalypse")==std::string::npos) return 0;
+    if (path.find("fABsUndeadApocalypse")==std::string::npos) return 0;
     if (path.find("ua_visuals")!=std::string::npos) return 1;
     if (path.find("ua_audio")!=std::string::npos) return 2;
     if (path.find("ua_effects")!=std::string::npos) return 4;
@@ -205,11 +206,12 @@ static void collectRigs(PackInstance const &p,std::array<Json,4> const &motions,
 
 // Called only while building the effective resource list. The menu can be
 // edited at the title screen where the server tick poll is not running.
-static int selectPresentation(std::vector<PackInstance> const &packs,bool front)
+static int selectPresentation(std::vector<PackInstance> const &packs,bool front,Config &selectedConfig,unsigned &actions,unsigned &external)
 {
     std::lock_guard lock(presentationMutex);
-    if (modRoot.empty()) return requested.load();
-    auto c=parseConfig(readFile(modRoot/"config/config.json"));
+    if (modRoot.empty()) { selectedConfig.enabled=false; return requested.load(); }
+    auto &c=selectedConfig;
+    c=parseConfig(readFile(modRoot/"config/config.json"));
     integration.store(0);
     motionMask.store(0);
     activeMotionPacks.store(0);
@@ -286,6 +288,10 @@ static int selectPresentation(std::vector<PackInstance> const &packs,bool front)
         }
     }
     if (c.animation==AnimationMode::Actions && fs::exists(modRoot/"library/zombie.actions.template")) mode=2;
+    if (c.animation==AnimationMode::Actions)
+        for (int f=0; f<4; ++f)
+            if (fs::is_regular_file(modRoot/"library"/(std::string(families[f])+".actions.template"))) actions|=1u<<f;
+    external=motionMask.load();
     bool voices=c.tissouAudio;
     prepareResources(modRoot,c,&motions);
     std::string rigInfo;
@@ -323,10 +329,15 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     ++rebuilds;
     topFirst.store(front);
     int mode=requested.load();
-    try { mode=selectPresentation(entries,front); }
+    Config selectedConfig;
+    unsigned actions=0,external=0;
+    bool valid=false;
+    try { mode=selectPresentation(entries,front,selectedConfig,actions,external); valid=true; }
     catch (std::exception const &) { integration.store(-1); mode=0; clients.store(nullptr); }
     int mask=prioritize(entries,kind,exchange,mode&1,mode&2,front);
     merged.store(mask);
+    if (valid) presentation::publish(selectedConfig,external,actions,mask);
+    else presentation::clear();
     return result;
 }
 

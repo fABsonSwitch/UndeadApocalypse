@@ -3,6 +3,9 @@
 #include "Runtime.hpp"
 #include <ll/api/memory/Hook.h>
 #include "Resources.hpp"
+#ifndef UA_SERVER
+#include "Presentation.hpp"
+#endif
 #include "Storage.hpp"
 #ifndef UA_SERVER
 #include "Menu.hpp"
@@ -1695,7 +1698,7 @@ class Host
     void visualCommands(ll::command::CommandHandle &cmd)
     {
         cmd.overload().text("version").execute([](CommandOrigin const &,CommandOutput &out) {
-            out.success("UndeadApocalypse " UA_STR(UA_VERSION) " | Tissou 2.7");
+            out.success("fABsUndeadApocalypse " UA_STR(UA_VERSION) " | Tissou 2.7");
         });
         for (std::string name:{"status","count","validate","errors","priority","resolve"})
             cmd.overload().text("assets").text(name).execute([this,name](CommandOrigin const &,CommandOutput &out) {
@@ -2030,7 +2033,7 @@ class Host
         visualCommands(cmd);
         cmd.overload().text("diagnose").execute([this](CommandOrigin const &,CommandOutput &out){
             std::lock_guard lock(gate);
-            out.success("UndeadApocalypse " UA_STR(UA_VERSION) " | native loaded | commands "+
+            out.success("fABsUndeadApocalypse " UA_STR(UA_VERSION) " | native loaded | commands "+
                 std::string(registered?"registered":"pending")+" | listeners "+std::to_string(listeners.size())+
                 " | missing "+std::to_string(missingEvents)+(taczEvents?" | TACZ attached":" | TACZ unavailable"));
             out.success("Config "+(configError.empty()?std::string(cfg.enabled?"enabled":"disabled"):configError)+
@@ -2148,7 +2151,10 @@ class Host
         });
         cmd.overload().text("animation").text("status").execute([this](CommandOrigin const &, CommandOutput &out) {
             std::lock_guard lock(gate);
-            out.success((!visualEnabled(startup,0) ? std::string("Vanilla skins (restart after changes)") : startup.animation==AnimationMode::Bundled?std::string("Better Mob Animations (bundled)"):"Startup mode " + std::to_string(startup.animationMode)) +
+            out.success((!visualEnabled(startup,0) ? std::string("Vanilla skins (restart after changes)") :
+                         startup.disableCustomAnimations && startup.animation==AnimationMode::Vanilla ?
+                             std::string("Vanilla motions + Tissou (custom animations disabled)") :
+                         startup.animation==AnimationMode::Bundled?std::string("Better Mob Animations (bundled)"):"Startup mode " + std::to_string(startup.animationMode)) +
                         (bundledScream ? " | bundled scream ready" : " | missing scream"));
         });
         for (std::string name : {"skin", "speed"})
@@ -2966,6 +2972,7 @@ class Host
     bool disable()
     {
 #ifndef UA_SERVER
+        presentation::clear();
         settingsMenu.detach(modMenuApi());
 #endif
         for (auto &p : listeners)
