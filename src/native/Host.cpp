@@ -2790,6 +2790,11 @@ class Host
                 bundledScream=fs::is_regular_file(mod.getModDir()/"resource_packs/ua_effects/sounds/ua/horde_scream.ogg",ec);
                 requestPresentation(false,false);
             }
+#ifdef UA_SERVER
+            // Dedicated servers register commands before LeviLamina enables mods.
+            listen<ServerCommandRegisterEvent>([this](ServerCommandRegisterEvent &) { commands(); registered=true; });
+            if (listeners.empty()) return false;
+#endif
             mod.getLogger().info("Undead Apocalypse " UA_STR(UA_VERSION));
             return true;
         }
@@ -2801,6 +2806,7 @@ class Host
     }
     bool enable()
     {
+        auto const prior = listeners.size();
         listen<ServerLevelTickEvent>([this](ServerLevelTickEvent &e) {
             try
             {
@@ -2813,15 +2819,20 @@ class Host
                 mod.getLogger().error("Host simulation suspended: {}", ex.what());
             }
         });
-        if (listeners.empty())
-            return false;
-        listen<ServerStoppingEvent>([this](auto &) { close(); });
-        if (listeners.size() != 2)
+        if (listeners.size() == prior)
         {
             disable();
             return false;
         }
+        listen<ServerStoppingEvent>([this](auto &) { close(); });
+        if (listeners.size() != prior + 2)
+        {
+            disable();
+            return false;
+        }
+#ifndef UA_SERVER
         listen<ServerCommandRegisterEvent>([this](ServerCommandRegisterEvent &) { commands(); registered=true; });
+#endif
         listen<SpawningMobEvent>([this](SpawningMobEvent &e) {
             if (!cfg.enabled || !cfg.overworldHostileFilter || e.blockSource().getLevel().isClientSide()) return;
             auto const &def=e.identifier();
