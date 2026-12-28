@@ -1,4 +1,5 @@
 #include "Resources.hpp"
+#include "Presentation.hpp"
 #include "Menu.hpp"
 #include "MotionRig.hpp"
 #include "Awareness.hpp"
@@ -41,7 +42,7 @@ struct MenuProbe
         using Str=char const *;
         a.version=MODMENU_API_VERSION;
         a.structSize=sizeof(a);
-        a.beginScreen=[](Str id,Str){return int(std::string_view(id)=="UndeadApocalypse");};
+        a.beginScreen=[](Str id,Str){return int(std::string_view(id)=="fABsUndeadApocalypse");};
         a.addCategory=[](Str,Str,Str){return 1;};
         a.addButton=[](Str,Str,Str label,Str,ModMenuActionFn f,void *p){
             click=f; clickData=p; return int(std::string_view(label)=="Reset to Defaults");
@@ -77,6 +78,16 @@ int menuRoundTrip(fs::path root,fs::path source)
     CHECK(menu.attach(&api,file,sections));
     CHECK(M::click && M::save && M::choices.size()==2);
     CHECK(M::flags.size()+M::numbers.size()+M::choices.size()==stock.size());
+    auto motionOverride=M::flags.at("disableCustomAnimations");
+    CHECK(!motionOverride.get(motionOverride.ctx));
+    motionOverride.set(motionOverride.ctx,1);
+    M::save(M::saveData);
+    auto overridden=parseConfig(readFile(file));
+    CHECK(overridden.animationMode==1 && overridden.animation==AnimationMode::Vanilla);
+    CHECK(overridden.tissouTextures && overridden.tissouAudio && overridden.emissive && overridden.missingLimbs);
+    motionOverride.set(motionOverride.ctx,0);
+    M::save(M::saveData);
+    CHECK(readFile(file)==stock && parseConfig(readFile(file)).animation==AnimationMode::Bundled);
     auto min=M::numbers.at("minSpawn"), max=M::numbers.at("maxSpawn");
     min.set(min.ctx,200);
     CHECK(max.get(max.ctx)==200);
@@ -113,6 +124,43 @@ int main(int argc, char **argv)
         auto disabled=defaults();
         disabled["hordeBlockBreaking"]=false;
         CHECK(!parseConfig(normalizeSettings(disabled)).hordeBlockBreaking);
+    }
+    {
+        auto api=presentation::api(UA_PRESENTATION_VERSION);
+        CHECK(api && api->size==sizeof(UaApiV1) && !presentation::api(0) && !presentation::api(2));
+        UaPresentationV1 out{};
+        auto query=[&](std::string_view id) {return api->query(id.data(),uint32_t(id.size()),&out,sizeof(out));};
+        CHECK(!query("zombie"));
+        auto c=parseConfig(defaults());
+        presentation::publish(c,0,0,3);
+        CHECK(query("minecraft:zombie") && out.motion==UA_MOTION_BUNDLED && out.skinBase==220000);
+        CHECK((out.flags & (UA_ENTITY|UA_SKINS|UA_VOICES))==(UA_ENTITY|UA_SKINS|UA_VOICES));
+        CHECK(!query("custom:zombie") && !query("creeper") && !query("") && !api->query(nullptr,6,&out,sizeof(out)));
+        CHECK(!api->query("zombie",6,nullptr,sizeof(out)) && !api->query("zombie",6,&out,sizeof(out)-1));
+        c=parseConfig(Json{{"disableCustomAnimations",true}});
+        presentation::publish(c,15,3,3);
+        for(auto name:{"minecraft:zombie","husk","drowned","zombie_villager","minecraft:zombie_villager_v2"}) {
+            CHECK(query(name) && out.motion==UA_MOTION_VANILLA && (out.flags&UA_CUSTOM_ANIMATIONS_DISABLED));
+            CHECK(out.flags&UA_SKINS);
+        }
+        CHECK(out.family==3 && !out.skinBase);
+        c.animation=AnimationMode::Automatic;
+        c.disableCustomAnimations=false;
+        presentation::publish(c,4,0,1);
+        CHECK(query("drowned") && out.motion==UA_MOTION_EXTERNAL && !(out.flags&UA_VOICES));
+        CHECK(query("husk") && out.motion==UA_MOTION_VANILLA);
+        c.animation=AnimationMode::Actions;
+        presentation::publish(c,0,3,1);
+        CHECK(query("husk") && out.motion==UA_MOTION_ACTIONS);
+        CHECK(query("drowned") && out.motion==UA_MOTION_VANILLA);
+        c.animation=AnimationMode::TextureOnly;
+        presentation::publish(c,0,0,1);
+        CHECK(query("husk") && out.motion==UA_MOTION_NONE && out.flags==UA_SKINS);
+        presentation::publish(c,0,0,0);
+        CHECK(query("zombie") && !out.flags);
+        presentation::clear();
+        CHECK(!query("zombie"));
+        std::cout<<"Presentation API version, families, overrides, masks and cleanup passed\n";
     }
     if (argc==3)
     {
@@ -247,6 +295,22 @@ int main(int argc, char **argv)
             std::cout<<count<<" agents, 2000 batches before/after us "
                      <<std::chrono::duration_cast<std::chrono::microseconds>(mid-start).count()<<"/"
                      <<std::chrono::duration_cast<std::chrono::microseconds>(end-mid).count()<<" checksum "<<old+sum<<"\n";
+        }
+        for (int mode:{0,1,2,3,4}) {
+            Json custom={{"animationMode",mode},{"disableCustomAnimations",true}};
+            auto c=parseConfig(normalizeSettings(custom));
+            CHECK(c.animationMode==unsigned(mode));
+            CHECK(c.animation==(mode==4?AnimationMode::TextureOnly:AnimationMode::Vanilla));
+            std::array<Json,4> external{};
+            external[0]=other;
+            prepareResources(root,c,&external);
+            for(int f=0;f<4;++f) {
+                if(mode==4) { CHECK(!fs::exists(clientPath(root,f))); continue; }
+                CHECK(readFile(clientPath(root,f))==readFile(src/(std::string(families[f])+".template")));
+            }
+            CHECK(readFile(events)==originalEvents);
+            custom["disableCustomAnimations"]=false;
+            CHECK(parseConfig(custom).animation==static_cast<AnimationMode>(mode));
         }
         for (int mode:{0,1,2,3,4,0})
         {

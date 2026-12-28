@@ -16,19 +16,28 @@ Bedrock `1.26.60.5`  ·  LeviLamina `26.60.14`  ·  Windows `x64`
 
 A gunshot can bring a crowd to your door. A blood trail can give away your escape route. On an Undead Night, zombies arrive in waves, climb over one another and breach weak spots in your walls.
 
+## New in v1.1.0
+
+- Install either ZIP directly into `mods/`. Both include the mod folder.
+- Disable custom zombie animations separately from skins and sounds in ModMenuBE.
+- Added a client API for Physics Pro and Epic Fight.
+- Renamed the mod folder to `fABsUndeadApocalypse` and the library to `fABsUndeadApocalypse.dll`.
+
+See the [upgrade guide](docs/INSTALL.md#upgrading-from-103-or-earlier) and [client API](docs/COMPATIBILITY.md). The 1.0.3 downloads still use the original `UndeadApocalypse` folder and DLL name.
+
 ## Start playing
 
-**LeviLauncher** · Once the Marketplace listing is approved, search for **fABs Undead Apocalypse** on a compatible Windows instance. For manual installation, choose the matching ZIP below.
+**LeviLauncher** · Search for **fABs Undead Apocalypse** on a compatible Windows instance. For manual installation, choose the matching ZIP below.
 
 **Dedicated server** · In a compatible server workspace, run `lip install github.com/fABsonSwitch/UndeadApocalypse`. Follow the [resource setup](docs/INSTALL.md#dedicated-server). Use one installation method per instance.
 
 | Where you play | Download | Installation |
 | --- | --- | --- |
-| Single-player or a world hosted in LeviLauncher | [Client ZIP](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Client-x64-Windows.zip) | Extract into your instance’s `mods/UndeadApocalypse` folder. |
+| Single-player or a world hosted in LeviLauncher | [Client ZIP](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Client-x64-Windows.zip) | Extract into your instance’s `mods/` folder. |
 | Windows Bedrock Dedicated Server | [Server ZIP](https://github.com/fABsonSwitch/UndeadApocalypse/releases/latest/download/fABs-Undead-Apocalypse-Server-x64-Windows.zip) | Install on the host and follow the [server resource steps](docs/INSTALL.md#dedicated-server). |
 
 1. Close Minecraft or stop the server. Back up your world and the old mod folder.
-2. Extract the matching ZIP into a clean folder. Check that `UndeadApocalypse.dll` sits directly beside `manifest.json`. When upgrading, restore your `config` and `data` folders.
+2. Move the old folder outside `mods/` and extract the matching ZIP into `mods/`. Check that `fABsUndeadApocalypse.dll` sits directly beside `manifest.json`. When upgrading, restore your `config` and `data` folders.
 3. Disable overlapping mob disablers. Open a Survival or Adventure world on Easy, Normal or Hard.
 
 **Existing worlds work.** Progression follows the world's current day. Before reopening an established base, review **Horde Block Breaking** and **Demolition terrain**. Both can change terrain permanently.
@@ -49,7 +58,7 @@ A gunshot can bring a crowd to your door. A blood trail can give away your escap
 
 ## Configure your world
 
-Open **ModMenuBE 0.3.0 → UndeadApocalypse → Config → Hordes**, or edit `config/config.json` on the host. Ordinary encounters and hordes share the same distances.
+Open **ModMenuBE 0.3.0 → fABsUndeadApocalypse → Config → Hordes**, or edit `config/config.json` on the host. Ordinary encounters and hordes share the same distances.
 
 | Setting | Default | Slider range |
 | --- | ---: | ---: |

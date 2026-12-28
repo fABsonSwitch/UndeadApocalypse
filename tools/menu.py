@@ -74,6 +74,8 @@ for line in (root/'src/Settings.def').read_text().splitlines():
         opt.update(label='Hand mining start day',description='Day 30 by default. Zero starts immediately when Horde Block Breaking is on.')
     if key=='removeBabyUndead':
         opt.update(label='Remove baby undead',description='Removes baby zombies, drowned, husks and frostbites in the Overworld. Removed mobs cannot be restored.')
+    if key=='disableCustomAnimations':
+        opt.update(label='Disable custom zombie animations',description='Use vanilla motion for Physics Pro. Keeps Tissou skins, eyes, voices and your saved animation choice. Rejoin to apply. Restart if cached.')
     if key=='animationMode':
         opt=dict(key=key,label='Zombie animations (restart game)',choices=[
             dict(value=i,label=v) for i,v in enumerate(['Automatic external bridge','Better Mob Animations (bundled)','Vanilla motions + Tissou','Actions & Stuff 1.13','Texture only'])],

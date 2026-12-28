@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(UndeadApocalypse LANGUAGES CXX)
+project(fABsUndeadApocalypse LANGUAGES CXX)
 enable_testing()
 add_executable(core_tests tests/CoreTests.cpp)
 target_include_directories(core_tests PRIVATE src)

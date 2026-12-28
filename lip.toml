@@ -1,33 +1,35 @@
 format = 4
 id = "github.com/fABsonSwitch/UndeadApocalypse"
-version = "1.0.3"
+version = "1.1.0"
 
 [info]
 name = "fABs Undead Apocalypse"
 description = "Survive daytime zombies, wandering hordes and scheduled Undead Nights. Zombies follow blood and noise, climb walls and carry TNT. Choose Tissou or vanilla visuals."
 tags = ["mobs", "adventure", "challenging"]
-logo = "https://raw.githubusercontent.com/fABsonSwitch/UndeadApocalypse/main/icon.png"
+logo = "https://raw.githubusercontent.com/fABsonSwitch/UndeadApocalypse/v{{version}}/icon.png"
 
 [[variants.""]]
 side = "server"
 platform = "win-x64"
-preserve = ["mods/UndeadApocalypse/config/", "mods/UndeadApocalypse/data/"]
+preserve = ["mods/fABsUndeadApocalypse/config/", "mods/fABsUndeadApocalypse/data/"]
 
 [variants."".deps]
 "github.com/LiteLDev/LeviLamina" = "26.60.14"
 
 [[variants."".assets]]
-type = "mcmod"
+type = "zip"
 urls = ["https://{{id}}/releases/download/v{{version}}/fABs-Undead-Apocalypse-Server-x64-Windows.zip"]
+place = [{ src = "fABsUndeadApocalypse/", dest = "mods/fABsUndeadApocalypse/" }]
 
 [[variants.""]]
 side = "client"
 platform = "win-x64"
-preserve = ["mods/UndeadApocalypse/config/", "mods/UndeadApocalypse/data/"]
+preserve = ["mods/fABsUndeadApocalypse/config/", "mods/fABsUndeadApocalypse/data/"]
 
 [variants."".deps]
 "github.com/LiteLDev/LeviLamina" = "26.60.14"
 
 [[variants."".assets]]
-type = "mcmod"
+type = "zip"
 urls = ["https://{{id}}/releases/download/v{{version}}/fABs-Undead-Apocalypse-Client-x64-Windows.zip"]
+place = [{ src = "fABsUndeadApocalypse/", dest = "mods/fABsUndeadApocalypse/" }]

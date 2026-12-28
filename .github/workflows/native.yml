@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.4-dev.{0}', github.run_number) }}
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.1.1-dev.{0}', github.run_number) }}
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true
@@ -50,7 +50,7 @@ jobs:
           ctest --test-dir build-tests -C Release --output-on-failure
           if ($LASTEXITCODE) { throw 'Core tests failed' }
           [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path '${{ steps.build.outputs.archive }}').Path, "$pwd/build/roundtrip")
-          ./build-tests/Release/storage_tests.exe build/roundtrip/library
+          ./build-tests/Release/storage_tests.exe build/roundtrip/fABsUndeadApocalypse/library
       - uses: actions/upload-artifact@v4
         with:
           name: UndeadApocalypse-${{ matrix.platform }}
@@ -74,6 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           sha256sum -c *.sha256
           python3 - <<'PY'
           from zipfile import ZipFile
@@ -81,21 +82,28 @@ jobs:
           import os
           def files(platform):
               with ZipFile('fABs-Undead-Apocalypse-'+platform+'-x64-Windows.zip') as z:
-                  meta=loads(z.read('BUILD.json'))
+                  root='fABsUndeadApocalypse/'
+                  assert all(n.startswith(root) for n in z.namelist())
+                  meta=loads(z.read(root+'BUILD.json'))
                   assert meta==dict(commit=os.environ['GITHUB_SHA'],version=os.environ['VERSION'],platform=platform.lower())
-                  return {n:z.read(n) for n in z.namelist() if n not in ('BUILD.json','manifest.json','server_resources.ps1')}
+                  return {n.removeprefix(root):z.read(n) for n in z.namelist() if n.removeprefix(root) not in ('BUILD.json','manifest.json','server_resources.ps1')}
           c,s=files('Client'),files('Server')
-          assert c.pop('UndeadApocalypse.dll')!=s.pop('UndeadApocalypse.dll') and c==s
+          assert c.pop('fABsUndeadApocalypse.dll')!=s.pop('fABsUndeadApocalypse.dll') and c==s
           PY
-          set -euo pipefail
+          # Stable releases use the exact archives tested on the client and server.
+          # Never replace a manually staged release with a CI rebuild.
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if gh release view "$VERSION" >/dev/null 2>&1; then
+              echo "Existing release preserved."
+              exit 0
+            fi
             [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             gh api "repos/$GH_REPO/contents/docs/releases/$VERSION.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > notes.md
             test -s notes.md
-            flags=(--verify-tag --latest --notes-file notes.md)
+            flags=(--verify-tag --draft --notes-file notes.md)
           else
-            flags=(--prerelease --notes "Development build for LeviLamina 26.60.14. Extract the matching client or server ZIP into mods/UndeadApocalypse. See INSTALL.md and TESTING.md.")
+            flags=(--prerelease --notes "Development build for LeviLamina 26.60.14. Extract the matching client or server ZIP into mods/. See fABsUndeadApocalypse/INSTALL.md.")
           fi
-          gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip --target "$GITHUB_SHA" --title "fABs Undead Apocalypse $VERSION" "${flags[@]}"
+          gh release create "$VERSION" fABs-Undead-Apocalypse-{Client,Server}-x64-Windows.zip{,.sha256} --target "$GITHUB_SHA" --title "fABsâ€™ Undead Apocalypse $VERSION" "${flags[@]}"
           gh release download "$VERSION" --dir published --pattern '*.zip'
           (cd published && sha256sum -c ../*.sha256)

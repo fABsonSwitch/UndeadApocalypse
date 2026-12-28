@@ -11,10 +11,10 @@ from PIL import Image
 from pathlib import PurePosixPath
 import bake_motion
 
-src=Path('bin/UndeadApocalypse')
+src=Path('bin/fABsUndeadApocalypse')
 manifest=json.loads((src/'manifest.json').read_text())
-assert manifest['name']=='UndeadApocalypse' and manifest['platform'] in ('client','server')
-assert manifest['entry']=='UndeadApocalypse.dll'
+assert manifest['name']=='fABsUndeadApocalypse' and manifest['platform'] in ('client','server')
+assert manifest['entry']=='fABsUndeadApocalypse.dll'
 menu=Path('build/menu')
 target=manifest['platform'].capitalize()
 out=Path('dist')/f'fABs-Undead-Apocalypse-{target}-x64-Windows.zip'
@@ -28,40 +28,47 @@ keys={v['key'] for section in json.loads((menu/'modmenu.json').read_text())['con
       for v in section['options']}
 assert keys==set(json.loads((menu/'config.json').read_text()))
 with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
+    root = manifest['name'] + '/'
+    def add_file(source, name):
+        z.write(source, root + name)
+    def add_data(name, data):
+        z.writestr(root + name, data)
     for path in ('manifest.json',manifest['entry']):
-        z.write(src/path,path)
-    z.write('icon.png','icon.png')
-    z.write('src/vendor/modmenu/LICENSE','licenses/ModMenuBE.txt')
+        add_file(src/path,path)
+    add_file('icon.png','icon.png')
+    add_file('src/vendor/modmenu/LICENSE','licenses/ModMenuBE.txt')
     for pack in ['ua_effects','ua_audio']:
-        z.write('icon.png',f'resource_packs/{pack}/pack_icon.png')
-    z.write(menu/'modmenu.json','modmenu.json')
+        add_file('icon.png',f'resource_packs/{pack}/pack_icon.png')
+    add_file(menu/'modmenu.json','modmenu.json')
     # The DLL creates defaults on first load. Never replace an existing user's settings.
-    z.write(menu/'config.json','default-config.json')
-    z.writestr('BUILD.json',json.dumps(dict(version=version,commit=commit,platform=manifest['platform'])))
-    z.write('docs/INSTALL.md','INSTALL.md')
-    z.write('docs/TESTING.md','TESTING.md')
-    z.write('docs/PARITY.md','PARITY.md')
-    z.write('docs/REGRESSION.md','REGRESSION.md')
-    z.write('docs/JAVA_FIELDS.md','JAVA_FIELDS.md')
+    add_file(menu/'config.json','default-config.json')
+    add_data('BUILD.json',json.dumps(dict(version=version,commit=commit,platform=manifest['platform'])))
+    add_file('docs/INSTALL.md','INSTALL.md')
+    add_file('docs/COMPATIBILITY.md','COMPATIBILITY.md')
+    add_file('include/UndeadApocalypseApi.h','include/UndeadApocalypseApi.h')
+    add_file('docs/TESTING.md','TESTING.md')
+    add_file('docs/PARITY.md','PARITY.md')
+    add_file('docs/REGRESSION.md','REGRESSION.md')
+    add_file('docs/JAVA_FIELDS.md','JAVA_FIELDS.md')
     effects='resource_packs/ua_effects/'
-    z.write('effects/manifest.json',effects+'manifest.json')
+    add_file('effects/manifest.json',effects+'manifest.json')
     particle=json.loads(Path('effects/particles/blood.json').read_bytes())
     with ZipFile(ROOT/'integration.zip') as common:
         for path in common.namelist():
             assert path.startswith(('library/','resource_packs/')) and '..' not in PurePosixPath(path).parts
-            z.writestr(path,common.read(path))
+            add_data(path,common.read(path))
     if target=='Server':
-        z.write('tools/server_resources.ps1','server_resources.ps1')
-    z.writestr(effects+'particles/blood.json',json.dumps(particle))
+        add_file('tools/server_resources.ps1','server_resources.ps1')
+    add_data(effects+'particles/blood.json',json.dumps(particle))
     # Narrow surfaces use a separate footprint, never a temporal animation.
     effect=particle['particle_effect']
     effect['description']['identifier']='ua:blood_small'
     effect['components']['minecraft:particle_appearance_billboard']['size']=[.48,.48]
-    z.writestr(effects+'particles/blood_small.json',json.dumps(particle))
+    add_data(effects+'particles/blood_small.json',json.dumps(particle))
     for doc in ('TISSOU.md','TISSOU-CREDITS.txt'):
-        z.write('docs/'+doc,doc)
+        add_file('docs/'+doc,doc)
     for doc in ('audit.zip','registry.json','summary.json'):
-        z.write(ROOT/doc,'library/'+doc)
+        add_file(ROOT/doc,'library/'+doc)
     visual='resource_packs/ua_visuals/'
     audio='resource_packs/ua_audio/'
     with ZipFile(PACK) as pack:
@@ -69,10 +76,10 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
         baked=bake_motion.bake(pack,motion_data)
         bake_motion.validate(pack,motion_data,baked)
         for path,data in baked.items():
-            z.writestr(visual+path,data)
+            add_data(visual+path,data)
         for key,path in bake_motion.STOCK.items():
-            z.writestr('library/'+key+'.bma.template',baked[path])
-        z.writestr('library/legacy.template',pack.read(bake_motion.LEGACY))
+            add_data('library/'+key+'.bma.template',baked[path])
+        add_data('library/legacy.template',pack.read(bake_motion.LEGACY))
         for path in pack.namelist():
             if path in baked:
                 continue
@@ -85,13 +92,13 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
                 header['header'].update(name='UndeadApocalypse Tissou (bundled)',uuid='8c72a1a5-2f5c-4107-8e08-9d862443a351')
                 header['modules'][0]['uuid']='2cdc95da-ee42-4146-9d04-506b2d86b57a'
                 data=dump(header)
-            z.writestr((audio if path.startswith('sounds/') else visual)+path,data)
+            add_data((audio if path.startswith('sounds/') else visual)+path,data)
         header['header'].update(name='UndeadApocalypse Voices',uuid='0bd820eb-b1fd-4399-b5ac-efabbe79a9c3')
         header['modules'][0]['uuid']='d66f294e-1c33-4bdb-9300-ab0079330864'
-        z.writestr(audio+'manifest.json',dump(header))
+        add_data(audio+'manifest.json',dump(header))
         for family in FAMILIES:
             data=pack.read(entity_path(family))
-            z.writestr('library/'+family+'.template',data)
+            add_data('library/'+family+'.template',data)
             if family=='zombie_villager':
                 continue
             texture=json.loads(data)['minecraft:client_entity']['description']['textures']['default']
@@ -114,22 +121,22 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as z:
                         im.paste(tile,(u,v))
             else:
                 im=im.crop((0,0,im.width,im.height//2))
-            z.writestr(visual+'textures/entity/zombie/'+family+'.png',png(im))
+            add_data(visual+'textures/entity/zombie/'+family+'.png',png(im))
         definitions=json.loads(pack.read('sounds/sound_definitions.json'))
         event={'category':'hostile','sounds':[{'name':'sounds/ua/horde_scream'}]}
-        z.writestr(effects+'sounds/sound_definitions.json',dump(dict(format_version='1.14.0',sound_definitions={'ua.horde':event})))
-        z.writestr('library/audio.template',dump(definitions))
-        z.writestr(audio+'sounds/sound_definitions.json',dump(definitions))
+        add_data(effects+'sounds/sound_definitions.json',dump(dict(format_version='1.14.0',sound_definitions={'ua.horde':event})))
+        add_data('library/audio.template',dump(definitions))
+        add_data(audio+'sounds/sound_definitions.json',dump(definitions))
         # Keep vanilla voice events and pitch. Only zombie villagers need their
         # own footstep event instead of sharing the ordinary zombie's five clips.
         villager=dict(volume=1.0,pitch=[.8,1.2],events=dict(
             ambient='mob.zombie_villager.say',hurt='mob.zombie_villager.hurt',
             death='mob.zombie_villager.death',
             step=dict(pitch=1.0,volume=.45,sound='ua.tzp.mob.zombie_villager.step')))
-        z.writestr(audio+'sounds.json',dump(dict(entity_sounds=dict(entities={
+        add_data(audio+'sounds.json',dump(dict(entity_sounds=dict(entities={
             key:villager for key in ('zombie_villager','zombie_villager_v2')}))))
-    z.writestr('library/files.json',dump({f.filename:f.file_size for f in z.infolist()
-        if f.filename.startswith(('library/',visual+'textures/ua_tzp/',visual+'models/',visual+'animations/',visual+'animation_controllers/',visual+'render_controllers/',audio+'sounds/ua/'))}))
+    add_data('library/files.json',dump({f.filename.removeprefix(root):f.file_size for f in z.infolist()
+        if f.filename.removeprefix(root).startswith(('library/',visual+'textures/ua_tzp/',visual+'models/',visual+'animations/',visual+'animation_controllers/',visual+'render_controllers/',audio+'sounds/ua/'))}))
 with ZipFile(out) as z:
     assert z.testzip() is None
 out.with_suffix('.zip.sha256').write_text(hashlib.sha256(out.read_bytes()).hexdigest()+'  '+out.name+'\n')

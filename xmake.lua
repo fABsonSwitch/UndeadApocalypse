@@ -1,5 +1,5 @@
 add_rules("mode.release")
-local ua_version = os.getenv("UA_VERSION") or "1.0.3"
+local ua_version = os.getenv("UA_VERSION") or "1.1.0"
 set_version(ua_version)
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 option("target_type")
@@ -9,7 +9,7 @@ option_end()
 add_requires("levilamina 26.60.14", {configs = {target_type = get_config("target_type") or "client"}})
 add_requires("levibuildscript 0.6.1", "nlohmann_json v3.12.0")
 set_runtimes("MD")
-target("UndeadApocalypse")
+target("fABsUndeadApocalypse")
     set_kind("shared")
     set_languages("c++20")
     set_toolchains("clang-cl")
